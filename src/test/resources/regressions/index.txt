@@ -1,0 +1,6 @@
+mixed-20-20-5.txt
+mixed-20-20-8.txt
+mixed-6-6-1.txt
+mixed-6-6-4.txt
+mixed-6-6-5.txt
+mixed-60-40-4.txt
