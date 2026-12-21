@@ -402,7 +402,22 @@ public final class Frontier {
 					// The exact common endpoint lies on both angular bisectors.
 					// Computing it by projection can leave a fictitious interval at the hub.
 					Vec origin = v.owns(w.a()) ? w.a() : v.owns(w.b()) ? w.b() : add(w.a(), mul(n, sign * v.height(w.a()) / dot(n, n)));
-					new Branch(origin, normal(unit(n)), ZERO, null, null, w, v, BISECTOR).trace();
+					// For unit normals the sum is exactly perpendicular to the difference.
+					// When the walls are nearly parallel the difference cancels, and its
+					// rotated direction is off by about ulp/|n|, which a far vertex
+					// magnifies again by 1/|n|. The sum is well conditioned there. Keep
+					// the difference otherwise: hub vertices traced along different
+					// branches are paired by coordinate rank and must round alike. A
+					// difference at rounding level means walls collinear up to rounding
+					// (opposite fan spokes from cos/sin); their wedge is a sliver, which
+					// stays inactive under the old direction, as for exactly collinear
+					// walls, which are skipped above.
+					Vec axis = normal(unit(n));
+					if (norm(n) < .0625 && norm(n) > 0x1p-40) {
+						Vec m = add(w.n(), mul(v.n(), sign));
+						axis = mul(unit(m), Math.signum(dot(m, axis)));
+					}
+					new Branch(origin, axis, ZERO, null, null, w, v, BISECTOR).trace();
 				}
 			}
 			if (inserted == null || w == inserted) {

@@ -4,3 +4,5 @@ mixed-6-6-1.txt
 mixed-6-6-4.txt
 mixed-6-6-5.txt
 mixed-60-40-4.txt
+polygon-32-218.txt
+polygon-32-295.txt
