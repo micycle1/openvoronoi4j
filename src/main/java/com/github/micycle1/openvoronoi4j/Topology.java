@@ -21,25 +21,15 @@ final class Topology implements GraphView {
 	private final Map<Key, Set<HalfEdge>> byFeature = new HashMap<>();
 	private final Frontier frame;
 	private int nextCell;
-	// Dual endpoints are shared by identity, even when nearer than TOL.
-	private Map<Vec, Vertex> events;
-	private boolean seeding;
-
-	// Normalized coordinates. Unlike an insertion-only KD tree, buckets can
-	// forget retired vertices so a later cut cannot snap to a deleted event.
-	private static final double TOL = Frontier.EVENT_TOLERANCE;
-	private final Map<Vec, List<Vertex>> buckets = new HashMap<>();
+	private final Map<Vec, Vertex> events = new IdentityHashMap<>();
 	private final Map<Vertex, Vec> positions = new HashMap<>();
+	private boolean seeding;
 
 	Topology(Frontier frame) {
 		this.frame = frame;
-		seeding = frame.sharedPointEvents();
-		events = seeding ? new IdentityHashMap<>() : null;
+		seeding = frame.pointSeed();
 		replace(Set.of(), frame.construct());
 		seeding = false;
-		if (frame.hasNextWall() || !frame.needsClip()) {
-			events = null;
-		}
 	}
 
 	@Override
@@ -81,7 +71,7 @@ final class Topology implements GraphView {
 			detach(e.forward(), stars, changed);
 			detach(e.reverse(), stars, changed);
 		}
-		// Remove stale bucket entries before resolving any new endpoints.
+		// Retire isolated vertices before attaching the replacement pieces.
 		stars.removeIf(v -> {
 			if (!v.isolated()) {
 				return false;
@@ -170,79 +160,23 @@ final class Topology implements GraphView {
 		}
 	}
 
-	private static Vec bucket(Vec p) {
-		return new Vec(Math.floor(p.x() / TOL), Math.floor(p.y() / TOL));
-	}
-
 	private Vertex vertex(Vec p, Set<Vertex> stars) {
 		if (p == null) {
 			return null;
 		}
-		if (events != null) {
-			Vertex shared = events.get(p);
-			if (shared != null && vertices.contains(shared)) {
-				stars.add(shared);
-				return shared;
-			}
-			if (shared != null || seeding && frame.isPointEvent(p)) {
-				Vertex v = register(p, bucket(p));
-				events.put(p, v);
-				stars.add(v);
-				return v;
-			}
-		}
-		Vec bin = bucket(p);
-		// Incident pieces often share an exact endpoint. Only a miss needs
-		// the tolerance search across neighboring buckets.
-		var exact = buckets.get(bin);
-		if (exact != null) {
-			for (Vertex v : exact) {
-				if (positions.get(v).equals(p)) {
-					stars.add(v);
-					return v;
-				}
-			}
-		}
-		Vertex nearest = null;
-		double best = TOL;
-		for (int i = -1; i <= 1; i++) {
-			for (int j = -1; j <= 1; j++) {
-				List<Vertex> candidates = buckets.get(new Vec(bin.x() + i, bin.y() + j));
-				if (candidates == null) {
-					continue;
-				}
-				for (Vertex v : candidates) {
-					double distance = positions.get(v).distance(p);
-					if (distance <= best) {
-						best = distance;
-						nearest = v;
-					}
-				}
-			}
-		}
-		if (nearest == null) {
-			nearest = register(p, bin);
-		}
-		stars.add(nearest);
-		return nearest;
-	}
-
-	private Vertex register(Vec p, Vec bin) {
-		var v = new Vertex(frame.world(p));
-		vertices.add(v);
-		positions.put(v, p);
-		buckets.computeIfAbsent(bin, k -> new ArrayList<>()).add(v);
+		Vertex v = events.computeIfAbsent(p, event -> {
+			var created = new Vertex(frame.world(event));
+			vertices.add(created);
+			positions.put(created, event);
+			return created;
+		});
+		stars.add(v);
 		return v;
 	}
 
 	private void retire(Vertex v) {
 		vertices.remove(v);
-		Vec key = bucket(positions.remove(v));
-		var bin = buckets.get(key);
-		bin.remove(v);
-		if (bin.isEmpty()) {
-			buckets.remove(key);
-		}
+		events.remove(positions.remove(v));
 	}
 
 	private void connect(Vertex v) {

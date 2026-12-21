@@ -5,7 +5,6 @@ import static com.github.micycle1.openvoronoi4j.internal.numeric.Vectors.*;
 
 import java.util.*;
 import com.github.micycle1.openvoronoi4j.*;
-import com.github.micycle1.openvoronoi4j.internal.construction.Frontier.Label;
 import com.github.micycle1.openvoronoi4j.internal.construction.Frontier.Piece;
 import com.github.micycle1.openvoronoi4j.internal.discovery.CandidateGraph;
 import com.github.micycle1.openvoronoi4j.internal.discovery.Key;
@@ -14,14 +13,13 @@ import com.github.micycle1.openvoronoi4j.internal.numeric.Distances;
 import com.github.micycle1.openvoronoi4j.internal.numeric.Roots;
 
 /**
- * Clip old bisectors during the conflict walk. Only new branches and endpoint
- * transitions (which can change labels) need tracing against the neighborhood.
+ * Clip old bisectors during the conflict walk. Trace new branches and
+ * reconsider transitions and adjacent parabolas at shared endpoints.
  */
 public final class SegmentPatch implements CandidateGraph {
 	final Set<Edge> removed = new LinkedHashSet<>();
 	final List<Piece> additions = new ArrayList<>();
 	private final Wall inserted;
-	private final Map<Label, List<Vec>> crossings = new HashMap<>();
 	final Set<Vec> points = new LinkedHashSet<>();
 	final Set<Wall> walls = new LinkedHashSet<>();
 	private final Map<Key, Set<Key>> pairs = new LinkedHashMap<>();
@@ -48,7 +46,7 @@ public final class SegmentPatch implements CandidateGraph {
 				if (other instanceof Wall w) {
 					lines.add(w);
 				}
-				if (e.role() != Edge.Role.FEATURE_TRANSITION || !reached.contains(other) || !relabel(topology.geometry(e), s) || !removed.add(e)) {
+				if (e.role() != Edge.Role.FEATURE_TRANSITION || !reached.contains(other) || !retrace(topology.geometry(e), s) || !removed.add(e)) {
 					continue;
 				}
 				if (key instanceof Wall u && other instanceof Wall v) {
@@ -124,9 +122,12 @@ public final class SegmentPatch implements CandidateGraph {
 					continue;
 				}
 				Piece piece = topology.geometry(edge);
-				boolean retrace = relabel(piece, wall);
+				boolean retrace = retrace(piece, wall);
 				if (conflictIntervals(frame, piece, wall, ts, retrace ? null : this) > 0) {
-					if (!retrace) {
+					if (retrace && edge.role() == Edge.Role.BISECTOR) {
+						pair(frame.key(piece.left().feature()), frame.key(piece.right().feature()));
+					}
+					if (!retrace || edge.role() == Edge.Role.BISECTOR) {
 						removed.add(edge);
 					}
 					queue.add(h.twin().cell().orElseThrow());
@@ -136,10 +137,22 @@ public final class SegmentPatch implements CandidateGraph {
 		return reached;
 	}
 
-	// Only a transition at a shared endpoint can change owners. A collinear
-	// continuation has two segment labels and needs its original endpoint branch.
-	private static boolean relabel(Piece e, Wall inserted) {
-		return e.role() == Edge.Role.FEATURE_TRANSITION && inserted.owns(e.curve().origin());
+	// Shared endpoints can relabel a transition. When the focus of a
+	// parabola becomes the tip of an adjacent spoke, recompute its domain
+	// with both projection constraints together (simultaneous end cuts).
+	private static boolean retrace(Piece e, Wall inserted) {
+		if (e.role() == Edge.Role.FEATURE_TRANSITION) {
+			return inserted.owns(e.curve().origin());
+		}
+		if (!(e.curve() instanceof Curve.Parabola)) {
+			return false;
+		}
+		Feature left = e.left().feature(), right = e.right().feature();
+		Vec focus = (left instanceof Feature.Point p ? p : (Feature.Point) right).position();
+		var old = (left instanceof Feature.Segment s ? s : (Feature.Segment) right).site();
+		var site = inserted.site();
+		return focus.equals(site.a()) && (old.a().equals(site.b()) || old.b().equals(site.b()))
+				|| focus.equals(site.b()) && (old.a().equals(site.a()) || old.b().equals(site.a()));
 	}
 
 	private static void cuts(Curve c, Vec base, Vec normal, Cuts ts) {
@@ -254,36 +267,6 @@ public final class SegmentPatch implements CandidateGraph {
 			// endpoint to constrain the crossing to the transition normal.
 			right = Refine.Generator.point(e.curve().origin());
 		}
-		Vec event = Frontier.refine(List.of(left, right, line), p);
-		crossings.computeIfAbsent(e.left(), k -> new ArrayList<>()).add(event);
-		crossings.computeIfAbsent(e.right(), k -> new ArrayList<>()).add(event);
-		return event;
-	}
-
-	// A single feature can have several crossings. Match only within the
-	// assembly tolerance of the refined crossing on the old edge.
-	Vec shared(Label left, Label right, Vec p) {
-		Label old;
-		if (left.feature() instanceof Feature.Segment s && s.site() == inserted.site()) {
-			old = right;
-		} else if (right.feature() instanceof Feature.Segment s && s.site() == inserted.site()) {
-			old = left;
-		} else {
-			return null;
-		}
-		List<Vec> events = crossings.get(old);
-		if (events == null) {
-			return null;
-		}
-		Vec result = null;
-		double best = Frontier.EVENT_TOLERANCE;
-		for (Vec event : events) {
-			double distance = p.distance(event);
-			if (distance <= best) {
-				best = distance;
-				result = event;
-			}
-		}
-		return result;
+		return Frontier.refine(List.of(left, right, line), p);
 	}
 }

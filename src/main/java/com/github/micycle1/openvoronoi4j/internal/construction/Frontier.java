@@ -17,16 +17,10 @@ import com.github.micycle1.openvoronoi4j.internal.numeric.Roots;
  * contact.
  */
 public final class Frontier {
-	/** Distance for matching independently computed endpoints in normalized space. */
-	public static final double EVENT_TOLERANCE = 256 * Math.ulp(1d);
-
 	public record Label(Feature feature, Cell.Side side) {
 	}
 
 	public record Piece(Curve curve, Edge.Role role, Label left, Label right, Vec start, Vec end) {
-		Piece(Curve c, Edge.Role role, Label left, Label right) {
-			this(c, role, left, right, Double.isFinite(c.min()) ? c.at(c.min()) : null, Double.isFinite(c.max()) ? c.at(c.max()) : null);
-		}
 	}
 
 	private static final Vec ZERO = new Vec(0, 0), X = new Vec(1, 0), Y = new Vec(0, 1);
@@ -77,9 +71,8 @@ public final class Frontier {
 		Envelope rectangle = clip == null ? null
 				: new Envelope(local(new Vec(clip.getMinX(), clip.getMinY())).coordinate(), local(new Vec(clip.getMaxX(), clip.getMaxY())).coordinate());
 		pointDual = source == null && strategy == ConstructionStrategy.INCREMENTAL;
-		boolean clipAfterConstruction = pointDual || source == null && sites.stream().allMatch(PointSite.class::isInstance);
-		box = clipAfterConstruction ? null : rectangle;
-		finalClip = clipAfterConstruction ? rectangle : null;
+		box = pointDual ? null : rectangle;
+		finalClip = pointDual ? rectangle : null;
 		Map<Vec, List<Site>> owners = new LinkedHashMap<>();
 		for (Site s : sites) {
 			if (s instanceof PointSite p) {
@@ -149,6 +142,11 @@ public final class Frontier {
 		graph = patch;
 		pieces = patch.additions;
 		trace(patch.points, patch.walls, inserted);
+		var events = new Events(this);
+		for (Edge edge : patch.removed) {
+			events.remove(topology.geometry(edge));
+		}
+		events.join(pieces);
 		return new Edit(patch.removed, pieces);
 	}
 
@@ -239,9 +237,12 @@ public final class Frontier {
 	Label label(Vec p) {
 		double best = Double.POSITIVE_INFINITY;
 		Label result = null;
+		Vec closest = null;
 		for (var e : points.entrySet()) {
 			double d = p.distance(e.getKey());
-			if (d < best) {
+			if (closest == null || (Math.abs(d - best) <= 4 * Math.ulp(best)
+					? dot(sub(p, mul(add(e.getKey(), closest), .5)), sub(e.getKey(), closest)) > 0 : d < best)) {
+				closest = e.getKey();
 				best = d;
 				result = new Label(e.getValue(), Cell.Side.POINT);
 			}
@@ -274,15 +275,9 @@ public final class Frontier {
 		double min = c.min() / scale, max = c.max() / scale;
 		Curve normalized = c instanceof Curve.Line ? new Curve.Line(o, u, min, max) : new Curve.Parabola(o, u, q, min, max);
 		Label left = incident(edge.forward()), right = incident(edge.reverse());
-		if (endpoints == null) {
-			clip(new Piece(normalized, edge.role(), left, right), box);
-		} else {
-			// Preserve shared point events through direct clipping, independently
-			// of the rounding of each incident curve's parameterization.
-			Vec start = edge.forward().source().map(v -> endpoints.computeIfAbsent(v, k -> local(k.point()))).orElse(null);
-			Vec end = edge.reverse().source().map(v -> endpoints.computeIfAbsent(v, k -> local(k.point()))).orElse(null);
-			clip(new Piece(normalized, edge.role(), left, right, start, end), box);
-		}
+		Vec start = edge.forward().source().map(v -> endpoints.computeIfAbsent(v, k -> local(k.point()))).orElse(null);
+		Vec end = edge.reverse().source().map(v -> endpoints.computeIfAbsent(v, k -> local(k.point()))).orElse(null);
+		clip(new Piece(normalized, edge.role(), left, right, start, end), box);
 	}
 
 	private void clip(Piece piece, Envelope bounds) {
@@ -290,13 +285,23 @@ public final class Frontier {
 		Vec o = c.origin(), u = c.axis(), q = c.quadratic();
 		double min = c.min(), max = c.max();
 		cuts.clear();
-		cuts.add(min);
 		cuts.add(max);
+		Map<Double, Vec> contacts = new HashMap<>();
 		for (double x : new double[] { bounds.getMinX(), bounds.getMaxX() }) {
-			new Poly(o.x() - x, u.x(), q.x()).roots(cuts);
+			Roots.solve(q.x(), u.x(), o.x() - x, t -> {
+				if (Double.isFinite(t) && t > min && t < max) {
+					cuts.add(t);
+					contacts.put(t, new Vec(x, c.at(t).y()));
+				}
+			});
 		}
 		for (double y : new double[] { bounds.getMinY(), bounds.getMaxY() }) {
-			new Poly(o.y() - y, u.y(), q.y()).roots(cuts);
+			Roots.solve(q.y(), u.y(), o.y() - y, t -> {
+				if (Double.isFinite(t) && t > min && t < max) {
+					cuts.add(t);
+					contacts.put(t, new Vec(contacts.containsKey(t) ? contacts.get(t).x() : c.at(t).x(), y));
+				}
+			});
 		}
 		cuts.sort();
 		double start = min;
@@ -307,19 +312,16 @@ public final class Frontier {
 			}
 			if (inside(c.at(mid(start, end)), bounds)) {
 				Curve part = c instanceof Curve.Line ? new Curve.Line(o, u, start, end) : new Curve.Parabola(o, u, q, start, end);
-				pieces.add(new Piece(part, piece.role, piece.left, piece.right, start == min ? piece.start : c.at(start), end == max ? piece.end : c.at(end)));
+				Vec a = start == min ? piece.start : contacts.get(start);
+				Vec b = end == max ? piece.end : contacts.get(end);
+				pieces.add(new Piece(part, piece.role, piece.left, piece.right, a, b));
 			}
 			start = end;
 		}
 	}
 
-	/** Dual events have shared endpoint objects. Rectangle contacts do not. */
-	public boolean sharedPointEvents() {
+	public boolean pointSeed() {
 		return walls.isEmpty();
-	}
-
-	public boolean isPointEvent(Vec p) {
-		return source == null || inside(p, box);
 	}
 
 	private void dualEdge(Vec a, Vec b, Vec start, Vec end) {
@@ -341,7 +343,7 @@ public final class Frontier {
 
 	public List<Piece> construct() {
 		if (source != null) {
-			Map<Vertex, Vec> endpoints = sharedPointEvents() ? new IdentityHashMap<>() : null;
+			Map<Vertex, Vec> endpoints = new IdentityHashMap<>();
 			source.forEach(edge -> clip(edge, endpoints));
 			boundary(box);
 			return pieces;
@@ -351,7 +353,15 @@ public final class Frontier {
 			return pieces;
 		}
 		trace(points.keySet(), walls, null);
+		if (!walls.isEmpty()) {
+			new Events(this).join(pieces);
+		}
 		if (box != null) {
+			List<Piece> plane = pieces;
+			pieces = new ArrayList<>();
+			for (Piece p : plane) {
+				clip(p, box);
+			}
 			boundary(box);
 		}
 		return pieces;
@@ -461,14 +471,6 @@ public final class Frontier {
 		}
 
 		void events() {
-			if (box != null) {
-				for (double x : new double[] { box.getMinX(), box.getMaxX() }) {
-					projection(new Vec(x, 0), X).roots(cuts);
-				}
-				for (double y : new double[] { box.getMinY(), box.getMaxY() }) {
-					projection(new Vec(0, y), Y).roots(cuts);
-				}
-			}
 			if (role == GENERATOR) {
 				cuts.add(0d);
 				cuts.add(wall.length());
@@ -522,9 +524,6 @@ public final class Frontier {
 		}
 
 		boolean active(double t, Vec p) {
-			if (box != null && !(p.x() > box.getMinX() && p.x() < box.getMaxX() && p.y() > box.getMinY() && p.y() < box.getMaxY())) {
-				return false;
-			}
 			if (role == GENERATOR) {
 				return t > 0 && t < wall.length();
 			}
@@ -539,8 +538,8 @@ public final class Frontier {
 				if (v.equals(focus) || v.equals(second) || (wall != null && wall.owns(v)) || (other != null && other.owns(v))) {
 					continue;
 				}
-				if (second != null || role == FEATURE_TRANSITION) {
-					// Far along a point bisector or separator both distances can round to |t|.
+				if (focus != null) {
+					// Nearby foci can have identical rounded distances even on a parabola.
 					// Cancel their common quadratic term before comparing.
 					Vec d = sub(v, focus);
 					if (dot(sub(p, mul(add(v, focus), .5)), d) > 0) {
@@ -562,14 +561,6 @@ public final class Frontier {
 				}
 			}
 			return true;
-		}
-
-		boolean touchesBox(double t) {
-			if (box == null || !Double.isFinite(t)) {
-				return false;
-			}
-			Vec p = at(t);
-			return p.x() == box.getMinX() || p.x() == box.getMaxX() || p.y() == box.getMinY() || p.y() == box.getMaxY();
 		}
 
 		// A point bisector is the intersection of affine half-lines. Use the original
@@ -630,7 +621,7 @@ public final class Frontier {
 		}
 
 		void trace() {
-			if (walls.isEmpty() && box == null) {
+			if (walls.isEmpty()) {
 				pointLine();
 				return;
 			}
@@ -680,7 +671,7 @@ public final class Frontier {
 						r = focus.equals(wall.b()) ? endpoint : side(wall, p);
 					}
 				}
-				if (left != null && (!keep || touchesBox(prev) || !left.equals(l) || !right.equals(r))) {
+				if (left != null && (!keep || !left.equals(l) || !right.equals(r))) {
 					emit(start, prev, left, right);
 					left = null;
 				}
@@ -705,87 +696,18 @@ public final class Frontier {
 					&& wall.order() > Math.min(wallOf.get(s.site()).order(), wallOf.get(v.site()).order())) {
 				return;
 			}
-			if (box != null && (!Double.isFinite(a) || !Double.isFinite(b))) {
-				throw new VoronoiConstructionException("Unclipped branch");
-			}
-			Vec start = canonical(a, l, r), end = canonical(b, l, r);
-			double a2 = start == null ? a : parameter(o, u, q, start);
-			double b2 = end == null ? b : parameter(o, u, q, end);
-			if (a2 < b2) {
-				a = a2;
-				b = b2;
-			}
 			Curve c = q.equals(ZERO) ? new Curve.Line(o, u, a, b) : new Curve.Parabola(o, u, q, a, b);
-			pieces.add(new Piece(c, role, l, r, start, end));
+			pieces.add(new Piece(c, role, l, r, endpoint(a), endpoint(b)));
 		}
 
-		/**
-		 * The endpoint at parameter t, placed canonically when it is a three-feature
-		 * vertex.
-		 */
-		Vec canonical(double t, Label l, Label r) {
+		Vec endpoint(double t) {
 			if (!Double.isFinite(t)) {
 				return null;
 			}
-			Vec p = at(t);
-			if (role == GENERATOR || touchesBox(t)) {
-				return p;
+			if (role == GENERATOR) {
+				return t == 0 ? wall.a() : wall.b();
 			}
-			if (graph instanceof SegmentPatch patch) {
-				Vec crossing = patch.shared(l, r, p);
-				if (crossing != null) {
-					return crossing;
-				}
-			}
-			var first = generator(l);
-			var second = generator(r);
-			double radius = Math.abs(first.distance(p)), size = Math.max(1, norm(p));
-			if (radius <= 1e-9 * size) {
-				// A vertex with zero clearance is an input point. Use it exactly.
-				Vec nearest = p;
-				double gap = 1e-9 * size;
-				for (var g : List.of(first, second)) {
-					for (Vec v : g.wall() == null ? List.of(g.point()) : List.of(g.wall().a(), g.wall().b())) {
-						if (v.distance(p) <= gap) {
-							gap = v.distance(p);
-							nearest = v;
-						}
-					}
-				}
-				return nearest;
-			}
-			Refine.Generator third = null;
-			double best = Double.POSITIVE_INFINITY;
-			for (Vec v : contacts) {
-				if (v.equals(first.point()) || v.equals(second.point())) {
-					continue;
-				}
-				double gap = Math.abs(v.distance(p) - radius);
-				if (gap < best) {
-					best = gap;
-					third = Refine.Generator.point(v);
-				}
-			}
-			double slack = 1e-9 * size;
-			for (Wall w : competitors) {
-				double along = w.along(p);
-				if (along < -slack || along > w.length() + slack) {
-					continue;
-				}
-				int sign = w.height(p) > 0 ? 1 : -1;
-				if ((w == first.wall() && sign == first.sign()) || (w == second.wall() && sign == second.sign())) {
-					continue;
-				}
-				double gap = Math.abs(Math.abs(w.height(p)) - radius);
-				if (gap < best) {
-					best = gap;
-					third = Refine.Generator.line(w, sign);
-				}
-			}
-			if (third == null || best > 1e-6 * size) {
-				return p;
-			}
-			return refine(List.of(first, second, third), p);
+			return role == FEATURE_TRANSITION && t == 0 ? focus : at(t);
 		}
 	}
 
@@ -850,33 +772,30 @@ public final class Frontier {
 	private void boundary(Envelope box) {
 		Vec a = new Vec(box.getMinX(), box.getMinY()), b = new Vec(box.getMaxX(), box.getMinY());
 		Vec c = new Vec(box.getMaxX(), box.getMaxY()), d = new Vec(box.getMinX(), box.getMaxY());
-		List<Vec> endpoints = new ArrayList<>();
+		Map<Vec, Vec> contacts = new LinkedHashMap<>();
 		for (Piece edge : pieces) {
-			Curve v = edge.curve;
-			endpoints.add(v.at(v.min()));
-			endpoints.add(v.at(v.max()));
+			contacts.put(edge.start, edge.start);
+			contacts.put(edge.end, edge.end);
+		}
+		for (Vec corner : List.of(a, b, c, d)) {
+			contacts.putIfAbsent(corner, corner);
 		}
 		for (Vec[] pair : List.of(new Vec[] { a, b }, new Vec[] { b, c }, new Vec[] { c, d }, new Vec[] { d, a })) {
 			Vec p = pair[0], u = unit(sub(pair[1], p));
-			double len = p.distance(pair[1]);
-			List<Double> ts = new ArrayList<>(List.of(0d, len));
-			for (Vec e : endpoints) {
-				if (Math.abs(cross(sub(e, p), u)) <= 256 * Math.ulp(1.0)) {
-					ts.add(Math.max(0, Math.min(len, dot(sub(e, p), u))));
+			List<Vec> side = new ArrayList<>();
+			for (Vec e : contacts.values()) {
+				if (cross(sub(e, p), u) == 0 && box.contains(e.x(), e.y())) {
+					side.add(e);
 				}
 			}
-			ts.sort(Double::compare);
-			double start = 0;
-			for (double t : ts) {
-				if (t - start > 256 * Math.ulp(1.0)) {
-					if (len - t <= 256 * Math.ulp(1.0)) {
-						t = len;
-					}
-					Curve span = new Curve.Line(p, u, start, t);
-					Vec probe = add(add(p, mul(u, mid(start, t))), mul(normal(u), Math.min(1e-8, (t - start) / 32)));
-					pieces.add(new Piece(span, CLIP_BOUNDARY, label(probe), null));
-					start = t;
-				}
+			side.sort(Comparator.comparingDouble(e -> dot(e, u)));
+			for (int i = 1; i < side.size(); i++) {
+				Vec start = side.get(i - 1), end = side.get(i);
+				double len = start.distance(end);
+				double lo = dot(sub(start, p), u), hi = dot(sub(end, p), u);
+				Curve span = lo < hi ? new Curve.Line(p, u, lo, hi) : new Curve.Line(start, u, 0, len);
+				Vec probe = add(add(start, mul(u, len / 2)), mul(normal(u), Math.min(1e-8, len / 32)));
+				pieces.add(new Piece(span, CLIP_BOUNDARY, label(probe), null, start, end));
 			}
 		}
 	}

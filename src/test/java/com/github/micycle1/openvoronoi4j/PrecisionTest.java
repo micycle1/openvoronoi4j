@@ -21,6 +21,40 @@ class PrecisionTest {
 	}
 
 	@Test
+	void nearbyCrossingsKeepTheirParabolicSpan() {
+		double d = 0x1p-45;
+		for (ConstructionStrategy strategy : ConstructionStrategy.values()) {
+			var b = VoronoiDiagram.builder().options(BuildOptions.DEFAULT.withStrategy(strategy).withMaxFallbackSites(0));
+			b.addPoint(-d, 1);
+			b.addPoint(0, 1);
+			b.addPoint(d, 1);
+			b.addSegment(-1, 0, 1, 0);
+			var diagram = b.build();
+			diagram.validate(ValidationLevel.FULL).throwIfInvalid();
+			var arc = diagram.bisectors().stream().filter(e -> e.curve() instanceof Curve.Parabola && e.curve().origin().x() == 0)
+					.findFirst().orElseThrow();
+			assertEquals(-d / 2, arc.forward().source().orElseThrow().point().x());
+			assertEquals(d / 2, arc.reverse().source().orElseThrow().point().x());
+		}
+	}
+
+	@Test
+	void nearbyPerimeterContactsRemainDistinct() {
+		double d = 0x1p-45;
+		var b = VoronoiDiagram.builder();
+		b.addPoint(-d, 1);
+		b.addPoint(0, 1);
+		b.addPoint(d, 1);
+		var box = new org.locationtech.jts.geom.Envelope(-1, 1, -1, 2);
+		for (var diagram : java.util.List.of(b.build().clipTo(box), b.clipTo(box).build())) {
+			diagram.validate(ValidationLevel.FULL).throwIfInvalid();
+			assertEquals(8, diagram.vertices().size());
+			assertEquals(10, diagram.edges().size());
+			assertEquals(2, diagram.edges().stream().filter(e -> e.role() == Edge.Role.CLIP_BOUNDARY && e.curve().length() == d).count());
+		}
+	}
+
+	@Test
 	void normalizationPreservesInteriorPoint() {
 		var b = VoronoiDiagram.builder();
 		b.addPoint(-1, 0);
