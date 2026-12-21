@@ -12,6 +12,8 @@
  * <li>{@link com.github.micycle1.openvoronoi4j.topology.Cell} explains why one segment produces several regions.
  * Use {@link com.github.micycle1.openvoronoi4j.topology.Cell#toPolygon(org.locationtech.jts.geom.GeometryFactory, double)}
  * to export a bounded region as a JTS polygon.</li>
+ * <li>{@link com.github.micycle1.openvoronoi4j.medialaxis.MedialAxis} shows how to find a largest
+ * inscribed disk, trace analytic branches and export the regions between them.</li>
  * </ul>
  *
  * <h2>Choosing a boundary representation</h2>

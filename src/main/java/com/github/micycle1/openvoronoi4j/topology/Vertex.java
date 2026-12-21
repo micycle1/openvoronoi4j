@@ -36,7 +36,15 @@ public final class Vertex {
 
 	/** Distance to the nearest input site. */
 	public double clearance() {
-		return cells().get(0).owners().get(0).distance(point);
+		// Any incident cell supplies the radius. Avoid collecting the
+		// entire star every time a branch visits a high-degree junction.
+		for (HalfEdge h : outgoing) {
+			var cell = h.cell();
+			if (cell.isPresent()) {
+				return cell.get().owners().get(0).distance(point);
+			}
+		}
+		throw new IllegalStateException("Vertex has no incident cells");
 	}
 
 	/** Fresh JTS coordinate for this vertex. */

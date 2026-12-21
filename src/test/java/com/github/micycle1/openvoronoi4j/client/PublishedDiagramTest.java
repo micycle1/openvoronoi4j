@@ -21,6 +21,7 @@ import com.github.micycle1.openvoronoi4j.geometry.ContactType;
 import com.github.micycle1.openvoronoi4j.geometry.Curve;
 import com.github.micycle1.openvoronoi4j.geometry.Projection;
 import com.github.micycle1.openvoronoi4j.geometry.Vec;
+import com.github.micycle1.openvoronoi4j.medialaxis.*;
 import com.github.micycle1.openvoronoi4j.polygon.BoundarySegment;
 import com.github.micycle1.openvoronoi4j.polygon.PolygonDiagram;
 import com.github.micycle1.openvoronoi4j.query.Location;
@@ -48,7 +49,8 @@ class PublishedDiagramTest {
 				Feature.class, Location.class, NearestSite.class, Site.class, SiteId.class, PointSite.class, SegmentSite.class,
 				BuildDiagnostics.class, Boundary.class, BoundarySegment.class, PolygonDiagram.class, Projection.class,
 				ContactType.class, ClearanceExtremum.class, ClearanceIntersection.class,
-				Vec.class, ValidationLevel.class, ValidationReport.class, VoronoiConstructionException.class)) {
+				MedialAxis.class, MedialBranch.class, MedialComponent.class, MedialNode.class, MedialRegion.class,
+				InscribedDisk.class, Vec.class, ValidationLevel.class, ValidationReport.class, VoronoiConstructionException.class)) {
 			checkSignatures(type);
 		}
 	}
@@ -73,7 +75,8 @@ class PublishedDiagramTest {
 
 	@Test
 	void graphObjectsExposeNoEditors() {
-		for (var type : List.of(Vertex.class, Edge.class, HalfEdge.class, Cell.class)) {
+		for (var type : List.of(Vertex.class, Edge.class, HalfEdge.class, Cell.class,
+				MedialAxis.class, MedialBranch.class, MedialComponent.class, MedialNode.class, MedialRegion.class)) {
 			assertTrue(Modifier.isFinal(type.getModifiers()));
 			assertEquals(0, type.getConstructors().length);
 			assertEquals(0, type.getFields().length);

@@ -4,7 +4,7 @@ import java.util.*;
 
 import org.locationtech.jts.geom.*;
 
-import com.github.micycle1.openvoronoi4j.geometry.Vec;
+import com.github.micycle1.openvoronoi4j.internal.geometry.PathSampler;
 import com.github.micycle1.openvoronoi4j.site.Feature;
 import com.github.micycle1.openvoronoi4j.site.Site;
 
@@ -131,17 +131,6 @@ public final class Cell {
 		if (isUnbounded()) {
 			throw new IllegalStateException("Cell " + id + " is unbounded; clip the diagram before converting cells to polygons");
 		}
-		var ring = new ArrayList<Coordinate>();
-		for (HalfEdge h : edges) {
-			List<Vec> points = h.edge().curve().sample(tolerance);
-			boolean forward = h == h.edge().forward();
-			// Interior samples only; the endpoints come from the shared vertices.
-			ring.add(h.source().orElseThrow().position());
-			for (int i = 1; i < points.size() - 1; i++) {
-				ring.add(points.get(forward ? i : points.size() - 1 - i).coordinate());
-			}
-		}
-		ring.add(new Coordinate(ring.get(0)));
-		return factory.createPolygon(ring.toArray(Coordinate[]::new));
+		return factory.createPolygon(PathSampler.coordinates(edges, tolerance));
 	}
 }

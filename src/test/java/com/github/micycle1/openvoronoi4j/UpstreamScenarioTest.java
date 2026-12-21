@@ -9,6 +9,7 @@ import org.locationtech.jts.algorithm.construct.MaximumInscribedCircle;
 import org.locationtech.jts.geom.*;
 
 import com.github.micycle1.openvoronoi4j.geometry.Vec;
+import com.github.micycle1.openvoronoi4j.polygon.PolygonDiagram;
 import com.github.micycle1.openvoronoi4j.query.Location;
 import com.github.micycle1.openvoronoi4j.topology.Vertex;
 
@@ -65,6 +66,26 @@ class UpstreamScenarioTest {
 						assertEquals(0, reference.get(i).distance(vertices.get(i)), 1e-9, label);
 					}
 				}
+			}
+		}
+	}
+
+	@Test
+	void irregularMedialCoverage() {
+		for (int n : new int[] { 8, 16, 32, 64 }) {
+			for (int seed = 0; seed < Integer.getInteger("coverage.seeds", 5); seed++) {
+				var input = twoOptPolygon(n, new Random(seed * 1000L + n));
+				String label = "n=" + n + " seed=" + seed;
+				var axis = PolygonDiagram.of(input).medialAxis();
+				assertEquals(1, axis.components().size(), label);
+				assertEquals(0, axis.components().get(0).cycleRank(), label);
+				var disk = axis.largestDisk().orElseThrow();
+				assertEquals(input.getBoundary().distance(GF.createPoint(disk.center().coordinate())), disk.radius(), 1e-10, label);
+				assertEquals(MaximumInscribedCircle.getRadiusLine(input, 1e-4).getLength(), disk.radius(), 2e-4, label);
+				var tiles = axis.toCoverage(GF, 1e-4);
+				assertTrue(tiles.stream().allMatch(Polygon::isValid), label);
+				assertTrue(org.locationtech.jts.coverage.CoverageValidator.isValid(tiles.toArray(Polygon[]::new)), label);
+				assertEquals(input.getArea(), tiles.stream().mapToDouble(Polygon::getArea).sum(), 1e-10, label);
 			}
 		}
 	}

@@ -10,6 +10,7 @@ import com.github.micycle1.openvoronoi4j.BuildOptions;
 import com.github.micycle1.openvoronoi4j.VoronoiBuilder;
 import com.github.micycle1.openvoronoi4j.VoronoiConstructionException;
 import com.github.micycle1.openvoronoi4j.VoronoiDiagram;
+import com.github.micycle1.openvoronoi4j.medialaxis.MedialAxis;
 import com.github.micycle1.openvoronoi4j.site.SiteId;
 import com.github.micycle1.openvoronoi4j.topology.Cell;
 import com.github.micycle1.openvoronoi4j.topology.Edge;
@@ -143,6 +144,16 @@ public final class PolygonDiagram {
 	// Both roles connect cells on the same side of the polygon boundary.
 	private List<Edge> interiorEdges(Edge.Role role) {
 		return diagram.edges().stream().filter(e -> e.role() == role && inside.contains(e.leftCell().orElseThrow())).toList();
+	}
+
+	/**
+	 * Extracts the unpruned medial axis from this diagram. The result groups
+	 * {@link #interiorBisectors()} into directed paths and provides a coverage
+	 * without the seams between point and segment cells. Keep the result for
+	 * repeated queries. Each call constructs a new graph.
+	 */
+	public MedialAxis medialAxis() {
+		return MedialAxis.of(this);
 	}
 
 	/** Full unbounded diagram of all shell and hole segments. */
