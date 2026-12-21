@@ -125,7 +125,9 @@ class SegmentConflictTest {
 				Wall wall = (Wall) frame.key(new Feature.Segment(site));
 				// A global scan only in the test catches a missed component of the walk.
 				var conflicts = graph.edges.stream().filter(e -> SegmentPatch.conflictIntervals(frame, graph.geometry(e), wall) > 0).toList();
+				var unchanged = graph.edges.stream().filter(e -> e.role() == Edge.Role.BISECTOR && !conflicts.contains(e)).toList();
 				graph.insertNext();
+				assertTrue(graph.edges.containsAll(unchanged), "Replaced a bisector outside the conflict intervals");
 				for (Edge e : conflicts) {
 					assertFalse(graph.edges.contains(e), () -> "Missed " + e.curve());
 				}
@@ -145,6 +147,31 @@ class SegmentConflictTest {
 		graph.finish(24);
 		compareGraph(reference, graph.edges, graph.cells, graph.vertices);
 		compare(reference, b.options(REFERENCE.withStrategy(ConstructionStrategy.INCREMENTAL)).build());
+	}
+
+	@Test
+	void retainedSpanSharesBothCrossingsWithNewBranches() {
+		var b = VoronoiDiagram.builder().options(REFERENCE);
+		b.addPoint(0, 1);
+		b.addPoint(0, -1);
+		b.addSegment(-5, 2, 5, 2);
+		var expected = b.build();
+		var frame = new Frontier(expected.sites(), null, ConstructionStrategy.INCREMENTAL, 2, null);
+		var graph = new Topology(frame);
+		var original = graph.edges.stream().map(graph::geometry)
+				.filter(e -> frame.world(e.curve().origin()).equals(new Vec(0, 0))).findFirst().orElseThrow();
+		graph.insertNext();
+		compareGraph(expected, graph.edges, graph.cells, graph.vertices);
+		var pieces = graph.edges.stream().map(graph::geometry).toList();
+		var span = pieces.stream().filter(p -> p.curve().origin() == original.curve().origin()).findFirst().orElseThrow();
+		assertSame(original.curve().axis(), span.curve().axis());
+		assertSame(original.left(), span.left());
+		assertSame(original.right(), span.right());
+		assertTrue(span.curve().min() > original.curve().min());
+		assertTrue(span.curve().max() < original.curve().max());
+		for (Vec crossing : List.of(span.start(), span.end())) {
+			assertEquals(3, pieces.stream().filter(p -> p.start() == crossing || p.end() == crossing).count());
+		}
 	}
 
 	@Test

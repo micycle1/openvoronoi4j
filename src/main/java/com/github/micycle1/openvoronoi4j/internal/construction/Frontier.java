@@ -17,6 +17,9 @@ import com.github.micycle1.openvoronoi4j.internal.numeric.Roots;
  * contact.
  */
 public final class Frontier {
+	/** Distance for matching independently computed endpoints in normalized space. */
+	public static final double EVENT_TOLERANCE = 256 * Math.ulp(1d);
+
 	public record Label(Feature feature, Cell.Side side) {
 	}
 
@@ -144,7 +147,7 @@ public final class Frontier {
 			fans.computeIfAbsent(endpoint, k -> new ArrayList<>()).add(inserted);
 		}
 		graph = patch;
-		pieces = new ArrayList<>();
+		pieces = patch.additions;
 		trace(patch.points, patch.walls, inserted);
 		return new Edit(patch.removed, pieces);
 	}
@@ -706,33 +709,14 @@ public final class Frontier {
 				throw new VoronoiConstructionException("Unclipped branch");
 			}
 			Vec start = canonical(a, l, r), end = canonical(b, l, r);
-			double a2 = start == null ? a : parameter(start);
-			double b2 = end == null ? b : parameter(end);
+			double a2 = start == null ? a : parameter(o, u, q, start);
+			double b2 = end == null ? b : parameter(o, u, q, end);
 			if (a2 < b2) {
 				a = a2;
 				b = b2;
 			}
 			Curve c = q.equals(ZERO) ? new Curve.Line(o, u, a, b) : new Curve.Parabola(o, u, q, a, b);
 			pieces.add(new Piece(c, role, l, r, start, end));
-		}
-
-		private double parameter(Vec point) {
-			double t = dot(sub(point, o), u);
-			if (q.equals(ZERO)) {
-				return t;
-			}
-			// Projection loses low bits on steep parabolas. Correct along the
-			// tangent so evaluating the published curve recovers the shared vertex.
-			Vec tangent = add(u, mul(q, 2 * t));
-			return t + dot(sub(point, at(t)), tangent) / dot(tangent, tangent);
-		}
-
-		private Refine.Generator generator(Label label) {
-			if (label.feature() instanceof Feature.Point fp) {
-				return Refine.Generator.point(pointOf.get(fp.position()).position());
-			}
-			Wall w = wallOf.get(((Feature.Segment) label.feature()).site());
-			return Refine.Generator.line(w, label.side() == Cell.Side.LEFT ? 1 : -1);
 		}
 
 		/**
@@ -746,6 +730,12 @@ public final class Frontier {
 			Vec p = at(t);
 			if (role == GENERATOR || touchesBox(t)) {
 				return p;
+			}
+			if (graph instanceof SegmentPatch patch) {
+				Vec crossing = patch.shared(l, r, p);
+				if (crossing != null) {
+					return crossing;
+				}
 			}
 			var first = generator(l);
 			var second = generator(r);
@@ -795,15 +785,36 @@ public final class Frontier {
 			if (third == null || best > 1e-6 * size) {
 				return p;
 			}
-			var triple = List.of(first, second, third);
-			// Well-conditioned vertices already agree to a few ulps and merge by proximity.
-			double conditioning = Refine.conditioning(triple, p);
-			if (conditioning > 1e-2) {
-				return p;
-			}
-			Vec x = Refine.solve(triple, p, conditioning);
-			return x != null && x.distance(p) <= 1e-6 * size ? x : p;
+			return refine(List.of(first, second, third), p);
 		}
+	}
+
+	static double parameter(Vec o, Vec u, Vec q, Vec point) {
+		double t = dot(sub(point, o), u);
+		if (q.equals(ZERO)) {
+			return t;
+		}
+		// Projection loses low bits on steep parabolas. Correct along the
+		// tangent so evaluating the published curve recovers the shared vertex.
+		Vec tangent = add(u, mul(q, 2 * t));
+		return t + dot(sub(point, evaluate(o, u, q, t)), tangent) / dot(tangent, tangent);
+	}
+
+	Refine.Generator generator(Label label) {
+		if (label.feature() instanceof Feature.Point fp) {
+			return Refine.Generator.point(pointOf.get(fp.position()).position());
+		}
+		Wall w = wallOf.get(((Feature.Segment) label.feature()).site());
+		return Refine.Generator.line(w, label.side() == Cell.Side.LEFT ? 1 : -1);
+	}
+
+	static Vec refine(List<Refine.Generator> triple, Vec p) {
+		double conditioning = Refine.conditioning(triple, p);
+		if (conditioning > 1e-2) {
+			return p;
+		}
+		Vec x = Refine.solve(triple, p, conditioning);
+		return x != null && x.distance(p) <= 1e-6 * Math.max(1, norm(p)) ? x : p;
 	}
 
 	/** Whether a1 - a0 and b1 - b0 are exactly parallel. */

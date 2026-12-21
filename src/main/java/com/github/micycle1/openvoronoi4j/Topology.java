@@ -27,7 +27,7 @@ final class Topology implements GraphView {
 
 	// Normalized coordinates. Unlike an insertion-only KD tree, buckets can
 	// forget retired vertices so a later cut cannot snap to a deleted event.
-	private static final double TOL = 256 * Math.ulp(1.0);
+	private static final double TOL = Frontier.EVENT_TOLERANCE;
 	private final Map<Vec, List<Vertex>> buckets = new HashMap<>();
 	private final Map<Vertex, Vec> positions = new HashMap<>();
 

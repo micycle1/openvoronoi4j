@@ -5,6 +5,7 @@ import static com.github.micycle1.openvoronoi4j.internal.numeric.Vectors.*;
 
 import java.util.*;
 import com.github.micycle1.openvoronoi4j.*;
+import com.github.micycle1.openvoronoi4j.internal.construction.Frontier.Label;
 import com.github.micycle1.openvoronoi4j.internal.construction.Frontier.Piece;
 import com.github.micycle1.openvoronoi4j.internal.discovery.CandidateGraph;
 import com.github.micycle1.openvoronoi4j.internal.discovery.Key;
@@ -13,24 +14,28 @@ import com.github.micycle1.openvoronoi4j.internal.numeric.Distances;
 import com.github.micycle1.openvoronoi4j.internal.numeric.Roots;
 
 /**
- * Equality loci to retire and retrace for one insertion. Never contains a
- * second subdivision.
+ * Clip old bisectors during the conflict walk. Only new branches and endpoint
+ * transitions (which can change labels) need tracing against the neighborhood.
  */
 public final class SegmentPatch implements CandidateGraph {
 	final Set<Edge> removed = new LinkedHashSet<>();
+	final List<Piece> additions = new ArrayList<>();
+	private final Wall inserted;
+	private final Map<Label, List<Vec>> crossings = new HashMap<>();
 	final Set<Vec> points = new LinkedHashSet<>();
 	final Set<Wall> walls = new LinkedHashSet<>();
 	private final Map<Key, Set<Key>> pairs = new LinkedHashMap<>();
 	private final Competitors blockers;
 
 	SegmentPatch(Frontier frame, GraphView topology, Wall s) {
+		inserted = s;
 		var reached = discover(frame, topology, s);
 		Set<Vec> contacts = new LinkedHashSet<>();
 		Set<Wall> lines = new LinkedHashSet<>();
 		lines.add(s);
 		for (Key key : reached) {
 			pair(s, key);
-			// An unchanged neighbor can still terminate a retraced branch.
+			// An unchanged neighbor can still terminate a new branch.
 			for (HalfEdge h : topology.incident(key)) {
 				Edge e = h.edge();
 				if (e.role() == Edge.Role.GENERATOR) {
@@ -43,10 +48,10 @@ public final class SegmentPatch implements CandidateGraph {
 				if (other instanceof Wall w) {
 					lines.add(w);
 				}
-				if (!reached.contains(other) || !removed.add(e)) {
+				if (e.role() != Edge.Role.FEATURE_TRANSITION || !reached.contains(other) || !relabel(topology.geometry(e), s) || !removed.add(e)) {
 					continue;
 				}
-				if (e.role() == Edge.Role.FEATURE_TRANSITION && key instanceof Wall u && other instanceof Wall v) {
+				if (key instanceof Wall u && other instanceof Wall v) {
 					// A collinear continuation is emitted by the earlier wall's endpoint branch.
 					Vec endpoint = v.owns(u.a()) ? u.a() : u.b();
 					pair(u.order() < v.order() ? u : v, new Key.Point(endpoint));
@@ -92,7 +97,7 @@ public final class SegmentPatch implements CandidateGraph {
 	 * is that point or one of its incident walls. Seed the entire fan, including
 	 * zero-angle ties. No point-location index is needed.
 	 */
-	private static Set<Key> discover(Frontier frame, GraphView topology, Wall wall) {
+	private Set<Key> discover(Frontier frame, GraphView topology, Wall wall) {
 		Set<Key> reached = new LinkedHashSet<>();
 		for (Vec endpoint : List.of(wall.a(), wall.b())) {
 			reached.add(new Key.Point(endpoint));
@@ -114,7 +119,16 @@ public final class SegmentPatch implements CandidateGraph {
 			}
 			reached.add(frame.key(cell.feature()));
 			for (HalfEdge h : cell.halfEdges()) {
-				if (tested.add(h.edge()) && conflictIntervals(frame, topology.geometry(h.edge()), wall, ts) > 0) {
+				Edge edge = h.edge();
+				if (!tested.add(edge)) {
+					continue;
+				}
+				Piece piece = topology.geometry(edge);
+				boolean retrace = relabel(piece, wall);
+				if (conflictIntervals(frame, piece, wall, ts, retrace ? null : this) > 0) {
+					if (!retrace) {
+						removed.add(edge);
+					}
 					queue.add(h.twin().cell().orElseThrow());
 				}
 			}
@@ -122,15 +136,21 @@ public final class SegmentPatch implements CandidateGraph {
 		return reached;
 	}
 
+	// Only a transition at a shared endpoint can change owners. A collinear
+	// continuation has two segment labels and needs its original endpoint branch.
+	private static boolean relabel(Piece e, Wall inserted) {
+		return e.role() == Edge.Role.FEATURE_TRANSITION && inserted.owns(e.curve().origin());
+	}
+
 	private static void cuts(Curve c, Vec base, Vec normal, Cuts ts) {
 		Roots.solve(dot(c.quadratic(), normal), dot(c.axis(), normal), dot(sub(c.origin(), base), normal), ts);
 	}
 
 	public static int conflictIntervals(Frontier frame, Piece e, Wall s) {
-		return conflictIntervals(frame, e, s, new Cuts());
+		return conflictIntervals(frame, e, s, new Cuts(), null);
 	}
 
-	private static int conflictIntervals(Frontier frame, Piece e, Wall s, Cuts ts) {
+	private static int conflictIntervals(Frontier frame, Piece e, Wall s, Cuts ts, SegmentPatch patch) {
 		if (e.role() == Edge.Role.GENERATOR || e.role() == Edge.Role.CLIP_BOUNDARY) {
 			return 0;
 		}
@@ -144,7 +164,10 @@ public final class SegmentPatch implements CandidateGraph {
 			cuts(c, s.a(), s.u(), ts);
 			cuts(c, s.b(), s.u(), ts);
 		}
-		if (oldWall != null) {
+		// A defining endpoint loses strictly throughout the projection strip.
+		// Squared-distance roots here would just approximate a double root.
+		boolean endpoint = first instanceof Key.Point x && s.owns(x.position()) || second instanceof Key.Point y && s.owns(y.position());
+		if (!endpoint && oldWall != null) {
 			// |new height| = |old height| gives two quadratics, even on a parabola.
 			// Anchor both heights at the common endpoint to preserve the zero root.
 			var w = s.owns(oldWall.b()) ? oldWall.reversed() : oldWall;
@@ -155,7 +178,7 @@ public final class SegmentPatch implements CandidateGraph {
 				Vec normal = add(s.n(), mul(w.n(), sign));
 				Roots.solve(dot(c.quadratic(), normal), dot(c.axis(), normal), s.height(c.origin()) + sign * w.height(c.origin()), ts);
 			}
-		} else {
+		} else if (!endpoint) {
 			// Point-point bisector is linear. Compare squared distances.
 			Vec delta = sub(c.origin(), focus);
 			double a = dot(s.n(), c.axis()), b = s.height(c.origin());
@@ -164,7 +187,9 @@ public final class SegmentPatch implements CandidateGraph {
 		ts.add(c.max());
 		ts.sort();
 		int intervals = 0;
-		double lo = c.min();
+		double lo = c.min(), start = lo;
+		// Stream maximal surviving spans into the edit. Until the first loss
+		// there is nothing to allocate, even if many cuts subdivide the edge.
 		for (int i = 0; i < ts.size(); i++) {
 			double hi = ts.get(i);
 			if (hi > c.max()) {
@@ -177,22 +202,88 @@ public final class SegmentPatch implements CandidateGraph {
 				double gap = Math.abs(s.height(p)) - r;
 				double along = s.along(fixedProjection ? c.origin() : p);
 				double guard = 64 * Math.ulp(Math.max(1, norm(p)));
-				lo = hi;
-				if (along < -guard || along > s.length() + guard) {
-					continue;
-				}
-				if (Math.abs(gap) <= guard || along <= guard || along >= s.length() - guard) {
-					// In particular, a shared endpoint can round into the open projection
-					// strip. Check finite-segment distances against both incident owners.
-					Vec q = frame.world(p);
-					if (Distances.closerThanBoth(q, s.site(), e.left().feature(), e.right().feature())) {
-						intervals++;
+				boolean lost = false;
+				if (endpoint && along > guard && along < s.length() - guard) {
+					lost = true;
+				} else if (along >= -guard && along <= s.length() + guard) {
+					if (Math.abs(gap) <= guard || along <= guard || along >= s.length() - guard) {
+						// A shared endpoint can round into the open projection strip.
+						lost = Distances.closerThanBoth(frame.world(p), s.site(), e.left().feature(), e.right().feature());
+					} else {
+						lost = gap < 0;
 					}
-				} else if (gap < 0) {
-					intervals++;
 				}
+				if (lost) {
+					if (patch != null && start < lo) {
+						patch.retain(frame, e, start, lo);
+					}
+					intervals++;
+					start = hi;
+				}
+				lo = hi;
 			}
 		}
+		if (patch != null && intervals > 0 && start < c.max()) {
+			patch.retain(frame, e, start, c.max());
+		}
 		return intervals;
+	}
+
+	private void retain(Frontier frame, Piece e, double lo, double hi) {
+		Curve c = e.curve();
+		Vec start = lo == c.min() ? e.start() : crossing(frame, e, lo);
+		Vec end = hi == c.max() ? e.end() : crossing(frame, e, hi);
+		double a = lo == c.min() ? lo : Frontier.parameter(c.origin(), c.axis(), c.quadratic(), start);
+		double b = hi == c.max() ? hi : Frontier.parameter(c.origin(), c.axis(), c.quadratic(), end);
+		if (a < b && a >= c.min() && b <= c.max()) {
+			lo = a;
+			hi = b;
+		}
+		Curve span = c instanceof Curve.Line ? new Curve.Line(c.origin(), c.axis(), lo, hi)
+				: new Curve.Parabola(c.origin(), c.axis(), c.quadratic(), lo, hi);
+		additions.add(new Piece(span, e.role(), e.left(), e.right(), start, end));
+	}
+
+	private Vec crossing(Frontier frame, Piece e, double t) {
+		Vec p = e.curve().at(t);
+		var line = Refine.Generator.line(inserted, inserted.height(p) > 0 ? 1 : -1);
+		var left = frame.generator(e.left());
+		var right = frame.generator(e.right());
+		if (e.role() == Edge.Role.FEATURE_TRANSITION && left.wall() != null && right.wall() != null) {
+			// The collinear walls give identical constraints. Use their common
+			// endpoint to constrain the crossing to the transition normal.
+			right = Refine.Generator.point(e.curve().origin());
+		}
+		Vec event = Frontier.refine(List.of(left, right, line), p);
+		crossings.computeIfAbsent(e.left(), k -> new ArrayList<>()).add(event);
+		crossings.computeIfAbsent(e.right(), k -> new ArrayList<>()).add(event);
+		return event;
+	}
+
+	// A single feature can have several crossings. Match only within the
+	// assembly tolerance of the refined crossing on the old edge.
+	Vec shared(Label left, Label right, Vec p) {
+		Label old;
+		if (left.feature() instanceof Feature.Segment s && s.site() == inserted.site()) {
+			old = right;
+		} else if (right.feature() instanceof Feature.Segment s && s.site() == inserted.site()) {
+			old = left;
+		} else {
+			return null;
+		}
+		List<Vec> events = crossings.get(old);
+		if (events == null) {
+			return null;
+		}
+		Vec result = null;
+		double best = Frontier.EVENT_TOLERANCE;
+		for (Vec event : events) {
+			double distance = p.distance(event);
+			if (distance <= best) {
+				best = distance;
+				result = event;
+			}
+		}
+		return result;
 	}
 }
