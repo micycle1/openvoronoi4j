@@ -9,6 +9,7 @@ import org.locationtech.jts.algorithm.construct.MaximumInscribedCircle;
 import org.locationtech.jts.geom.*;
 
 import com.github.micycle1.openvoronoi4j.geometry.Vec;
+import com.github.micycle1.openvoronoi4j.medialaxis.pruning.Pruning;
 import com.github.micycle1.openvoronoi4j.polygon.PolygonDiagram;
 import com.github.micycle1.openvoronoi4j.query.Location;
 import com.github.micycle1.openvoronoi4j.topology.Vertex;
@@ -82,10 +83,17 @@ class UpstreamScenarioTest {
 				var disk = axis.largestDisk().orElseThrow();
 				assertEquals(input.getBoundary().distance(GF.createPoint(disk.center().coordinate())), disk.radius(), 1e-10, label);
 				assertEquals(MaximumInscribedCircle.getRadiusLine(input, 1e-4).getLength(), disk.radius(), 2e-4, label);
-				var tiles = axis.toCoverage(GF, 1e-4);
-				assertTrue(tiles.stream().allMatch(Polygon::isValid), label);
-				assertTrue(org.locationtech.jts.coverage.CoverageValidator.isValid(tiles.toArray(Polygon[]::new)), label);
-				assertEquals(input.getArea(), tiles.stream().mapToDouble(Polygon::getArea).sum(), 1e-10, label);
+				for (var graph : List.of(axis, axis.prune(Pruning.relativeErosionThickness(.3)),
+						axis.prune(Pruning.contactAngle(Math.toRadians(65))))) {
+					assertEquals(axis.largestDisk(), graph.largestDisk(), label);
+					assertEquals(1, graph.components().size(), label);
+					assertEquals(0, graph.components().get(0).cycleRank(), label);
+					assertTrue(axis.edges().containsAll(graph.edges()), label);
+					var tiles = graph.toCoverage(GF, 1e-4);
+					assertTrue(tiles.stream().allMatch(Polygon::isValid), label);
+					assertTrue(org.locationtech.jts.coverage.CoverageValidator.isValid(tiles.toArray(Polygon[]::new)), label);
+					assertEquals(input.getArea(), tiles.stream().mapToDouble(Polygon::getArea).sum(), 1e-10, label);
+				}
 			}
 		}
 	}

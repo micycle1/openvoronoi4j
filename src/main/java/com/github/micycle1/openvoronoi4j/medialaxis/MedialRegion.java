@@ -1,5 +1,7 @@
 package com.github.micycle1.openvoronoi4j.medialaxis;
 
+import static com.github.micycle1.openvoronoi4j.internal.numeric.Vectors.*;
+
 import java.util.*;
 
 import org.locationtech.jts.geom.GeometryFactory;
@@ -7,6 +9,7 @@ import org.locationtech.jts.geom.LinearRing;
 import org.locationtech.jts.geom.Polygon;
 
 import com.github.micycle1.openvoronoi4j.VoronoiConstructionException;
+import com.github.micycle1.openvoronoi4j.geometry.Vec;
 import com.github.micycle1.openvoronoi4j.internal.geometry.PathSampler;
 import com.github.micycle1.openvoronoi4j.polygon.PolygonDiagram;
 import com.github.micycle1.openvoronoi4j.site.Site;
@@ -14,7 +17,7 @@ import com.github.micycle1.openvoronoi4j.topology.*;
 
 /**
  * Connected group of interior feature cells separated only by feature
- * transitions. For example, at the inside corner of an L the two wall
+ * transitions or by pruned branches. At the inside corner of an L the two wall
  * cells and the corner's point cell form a single region. Its outline
  * follows the original walls and medial branches. A branch with the same
  * region on both sides stays in the graph but forms no tile boundary.
@@ -26,7 +29,8 @@ public final class MedialRegion {
 	private final List<Cell> cells;
 	private final List<List<HalfEdge>> boundaries;
 
-	static List<MedialRegion> extract(PolygonDiagram polygon) {
+	static List<MedialRegion> extract(PolygonDiagram polygon, List<Edge> retained) {
+		Set<Edge> barriers = new HashSet<>(retained);
 		var result = new ArrayList<MedialRegion>();
 		var seen = new HashSet<Cell>();
 		for (Cell seed : polygon.interiorCells()) {
@@ -38,7 +42,7 @@ public final class MedialRegion {
 			members.add(seed);
 			for (int i = 0; i < members.size(); i++) {
 				for (HalfEdge h : members.get(i).halfEdges()) {
-					if (h.edge().role() == Edge.Role.FEATURE_TRANSITION) {
+					if (h.edge().role() != Edge.Role.GENERATOR && !barriers.contains(h.edge())) {
 						Cell other = h.oppositeCell().orElseThrow();
 						if (seen.add(other)) {
 							members.add(other);
@@ -77,15 +81,39 @@ public final class MedialRegion {
 					h = h.twin().next().orElseThrow();
 				}
 			} while (h != first);
-			// A complete hole boundary has only generators. The shell
-			// always includes a bisector separating it from other regions.
-			if (ring.stream().anyMatch(e -> e.edge().isBisector())) {
-				rings.add(0, List.copyOf(ring));
-			} else {
-				rings.add(List.copyOf(ring));
+			rings.add(List.copyOf(ring));
+		}
+		// After pruning a complete outer ring can contain only generators
+		// while an inner ring consists entirely of retained bisectors.
+		if (rings.size() > 1) {
+			for (int i = 0; i < rings.size(); i++) {
+				if (isShell(rings.get(i))) {
+					Collections.swap(rings, 0, i);
+					break;
+				}
 			}
 		}
 		boundaries = List.copyOf(rings);
+	}
+
+	// Signed area with the region on the left. Integrating cross(p, p')
+	// for p = origin + axis*t + q*t^2 adds -cross(axis,q)*dt^3/3 to
+	// the chord's contribution. Translate and scale to avoid large products.
+	private static boolean isShell(List<HalfEdge> ring) {
+		Vec origin = ring.get(0).source().orElseThrow().point();
+		double scale = ring.stream().mapToDouble(h -> origin.distance(h.source().orElseThrow().point())).max().orElseThrow();
+		double area = 0;
+		for (HalfEdge h : ring) {
+			Vec a = sub(h.source().orElseThrow().point(), origin);
+			Vec b = sub(h.target().orElseThrow().point(), origin);
+			area += (a.x() / scale) * (b.y() / scale) - (a.y() / scale) * (b.x() / scale);
+			var c = h.edge().curve();
+			double dt = c.max() - c.min();
+			double width = dt / scale;
+			double correction = cross(c.axis(), c.quadratic()) * dt * width * width / 3;
+			area += h.isForward() ? -correction : correction;
+		}
+		return area > 0;
 	}
 
 	/** Original feature cells whose interiors make up this region. */

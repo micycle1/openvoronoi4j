@@ -46,6 +46,10 @@ public final class MedialBranch {
 		peak = best;
 	}
 
+	Vertex peak() {
+		return peak;
+	}
+
 	void markBridge() {
 		bridge = true;
 	}
@@ -102,7 +106,7 @@ public final class MedialBranch {
 		return new InscribedDisk(edge.pointAt(parameter), edge.clearance(parameter), edge.contacts(parameter));
 	}
 
-	/** True when at least one end is a leaf. */
+	/** True when at least one end is a leaf. Pruning can expose a leaf of positive radius. */
 	public boolean isTerminal() {
 		return start.isLeaf() || end.isLeaf();
 	}

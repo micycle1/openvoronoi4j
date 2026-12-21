@@ -54,6 +54,11 @@ public final class MedialNode {
 		return degree;
 	}
 
+	/** True for a component reduced to its protected largest disk by pruning. */
+	public boolean isIsolated() {
+		return degree == 0;
+	}
+
 	/** True for a terminal node, including a convex polygon corner. */
 	public boolean isLeaf() {
 		return degree == 1;

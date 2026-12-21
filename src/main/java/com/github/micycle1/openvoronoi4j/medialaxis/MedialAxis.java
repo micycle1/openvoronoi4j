@@ -5,11 +5,15 @@ import java.util.*;
 import org.locationtech.jts.geom.*;
 
 import com.github.micycle1.openvoronoi4j.internal.geometry.PathSampler;
+import com.github.micycle1.openvoronoi4j.medialaxis.pruning.Pruning;
+import com.github.micycle1.openvoronoi4j.medialaxis.pruning.PruningMode;
+import com.github.micycle1.openvoronoi4j.medialaxis.pruning.PruningStrategy;
 import com.github.micycle1.openvoronoi4j.polygon.PolygonDiagram;
 import com.github.micycle1.openvoronoi4j.topology.Edge;
+import com.github.micycle1.openvoronoi4j.topology.Vertex;
 
 /**
- * Unpruned medial axis of a polygon or multipolygon, including the
+ * Medial axis of a polygon or multipolygon. The initial graph includes the
  * zero-radius tips at convex corners. Extracts the graph from an existing
  * polygon diagram without rebuilding it or sampling its curves.
  *
@@ -27,6 +31,7 @@ import com.github.micycle1.openvoronoi4j.topology.Edge;
  * junction of degree four.
  */
 public final class MedialAxis {
+	private final PolygonDiagram polygon;
 	private final List<Edge> edges;
 	private final List<MedialNode> nodes;
 	private final List<MedialBranch> branches;
@@ -35,24 +40,60 @@ public final class MedialAxis {
 
 	/** Equivalent to {@link PolygonDiagram#medialAxis()}. Empty input gives an empty graph. */
 	public static MedialAxis of(PolygonDiagram polygon) {
-		return new MedialAxis(polygon);
+		return new MedialAxis(polygon, polygon.interiorBisectors(), List.of());
 	}
 
-	private MedialAxis(PolygonDiagram polygon) {
-		edges = polygon.interiorBisectors();
-		var graph = new MedialAxisBuilder(edges);
+	private MedialAxis(PolygonDiagram polygon, List<Edge> edges, List<Vertex> peaks) {
+		this.polygon = polygon;
+		this.edges = edges;
+		var graph = new MedialAxisBuilder(edges, peaks);
 		nodes = List.copyOf(graph.nodes);
 		branches = List.copyOf(graph.branches);
 		components = List.copyOf(graph.components);
-		regions = MedialRegion.extract(polygon);
+		regions = MedialRegion.extract(polygon, edges);
 	}
 
-	/** Original interior bisectors, each once. Excludes input segments and feature transitions. */
+	/**
+	 * Simplifies the current axis hierarchically. For example,
+	 * {@code axis.prune(Pruning.erosionThickness(0.5))} removes tips with
+	 * less than half a unit of accumulated erosion.
+	 *
+	 * @see Pruning
+	 * @see #prune(PruningStrategy, PruningMode)
+	 */
+	public MedialAxis prune(PruningStrategy strategy) {
+		return prune(strategy, PruningMode.HIERARCHICAL);
+	}
+
+	/**
+	 * Removes eligible terminal paths and rebuilds branches and regions
+	 * from the surviving analytic edges. This axis and its diagram stay
+	 * unchanged. The same instance may be returned if nothing was removed.
+	 *
+	 * <p>Cycles and paths connecting them are protected. One largest disk
+	 * per component is protected, even when its centre lies inside a branch.
+	 * In that case the two sides can be considered separately. A tree may
+	 * shrink to a single isolated node. It still has a largest disk and
+	 * coverage but contributes no line to the exported geometry.
+	 *
+	 * <p>Each call begins with the current graph and fresh metrics. Compare
+	 * thresholds by pruning the same original axis each time.
+	 *
+	 * @param strategy predicate returning true to remove a terminal path
+	 * @param mode whether to continue into newly exposed paths
+	 */
+	public MedialAxis prune(PruningStrategy strategy, PruningMode mode) {
+		var retained = new AxisPruner(strategy, mode).retain(this);
+		return retained.size() == edges.size() ? this
+				: new MedialAxis(polygon, retained, components.stream().map(MedialComponent::peak).toList());
+	}
+
+	/** Retained interior bisectors, each once. Excludes input segments and feature transitions. */
 	public List<Edge> edges() {
 		return edges;
 	}
 
-	/** Branch endpoints. A component with only degree-two vertices has one anchor node. */
+	/** Branch endpoints, isolated disk centres and one anchor per pure cycle. */
 	public List<MedialNode> nodes() {
 		return nodes;
 	}
@@ -67,7 +108,7 @@ public final class MedialAxis {
 		return components;
 	}
 
-	/** Regions bounded by the medial axis and the polygon boundary, without feature transitions. */
+	/** Tiles separated by retained branches. Pruning merges the regions on either side of a discarded branch. */
 	public List<MedialRegion> regions() {
 		return regions;
 	}
@@ -89,16 +130,11 @@ public final class MedialAxis {
 
 	/**
 	 * A largest disk over all components, empty for an empty polygon.
-	 * When several centres give the same radius, the first maximizing
-	 * vertex in branch traversal order wins.
+	 * Ties favour the first component. Pruning preserves its chosen centre.
 	 */
 	public Optional<InscribedDisk> largestDisk() {
-		return largest(branches);
-	}
-
-	static Optional<InscribedDisk> largest(List<MedialBranch> branches) {
-		return branches.stream().max(Comparator.comparingDouble(MedialBranch::maximumRadius))
-				.map(MedialBranch::largestDisk);
+		return components.stream().max(Comparator.comparingDouble(c -> c.peak().clearance()))
+				.map(MedialComponent::largestDisk);
 	}
 
 	/**
@@ -112,7 +148,9 @@ public final class MedialAxis {
 	}
 
 	/**
-	 * One JTS polygon per region in region order. Adjacent polygons use
+	 * One JTS polygon per region in region order. Pruned edges no longer
+	 * separate tiles. Even fully collapsed trees retain the original
+	 * polygon area in the coverage. Adjacent polygons use
 	 * identical samples along shared edges. Supply the same positive finite
 	 * tolerance to {@link #toGeometry(GeometryFactory, double)} to align the
 	 * linework with the tiles.

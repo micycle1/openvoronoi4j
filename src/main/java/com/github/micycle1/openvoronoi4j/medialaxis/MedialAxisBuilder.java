@@ -16,6 +16,10 @@ final class MedialAxisBuilder {
 	final List<MedialComponent> components = new ArrayList<>();
 
 	MedialAxisBuilder(List<Edge> edges) {
+		this(edges, List.of());
+	}
+
+	MedialAxisBuilder(List<Edge> edges, List<Vertex> peaks) {
 		for (Edge e : edges) {
 			if (!e.isBounded() || !e.isBisector()) {
 				throw new VoronoiConstructionException("Expected a finite interior bisector");
@@ -53,7 +57,21 @@ final class MedialAxisBuilder {
 				walk(e.forward());
 			}
 		}
-		findComponents();
+		for (Vertex peak : peaks) {
+			if (!outgoing.containsKey(peak)) {
+				node(peak);
+			}
+		}
+		findComponents(new HashSet<>(peaks));
+		if (!peaks.isEmpty()) {
+			// Keep component order stable even where pruning changes traversal order.
+			var byPeak = new HashMap<Vertex, MedialComponent>();
+			for (var component : components) {
+				byPeak.put(component.peak(), component);
+			}
+			components.clear();
+			peaks.forEach(v -> components.add(byPeak.get(v)));
+		}
 	}
 
 	private void add(HalfEdge h) {
@@ -111,7 +129,7 @@ final class MedialAxisBuilder {
 
 	// Iterative low-link search avoids recursion on long, heavily branched
 	// outlines. Skip the parent branch by identity, never by endpoint pair.
-	private void findComponents() {
+	private void findComponents(Set<Vertex> peaks) {
 		Map<MedialNode, Visit> visits = new HashMap<>();
 		for (MedialNode root : nodes) {
 			if (visits.containsKey(root)) {
@@ -153,7 +171,13 @@ final class MedialAxisBuilder {
 					current.low = Math.min(current.low, seen.order);
 				}
 			}
-			components.add(new MedialComponent(members, links));
+			Vertex peak = null;
+			if (!peaks.isEmpty()) {
+				peak = links.isEmpty() ? root.vertex() : links.stream().flatMap(b -> b.path().stream())
+						.flatMap(h -> java.util.stream.Stream.of(h.source().orElseThrow(), h.target().orElseThrow()))
+						.filter(peaks::contains).findFirst().orElseThrow();
+			}
+			components.add(new MedialComponent(members, links, peak));
 		}
 	}
 }

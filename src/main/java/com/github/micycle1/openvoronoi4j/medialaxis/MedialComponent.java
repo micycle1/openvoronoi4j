@@ -1,6 +1,9 @@
 package com.github.micycle1.openvoronoi4j.medialaxis;
 
+import java.util.Comparator;
 import java.util.List;
+
+import com.github.micycle1.openvoronoi4j.topology.Vertex;
 
 /**
  * One connected part of the medial graph. A polygon with holes normally
@@ -10,13 +13,20 @@ import java.util.List;
 public final class MedialComponent {
 	private final List<MedialNode> nodes;
 	private final List<MedialBranch> branches;
+	private final Vertex peak;
 
-	MedialComponent(List<MedialNode> nodes, List<MedialBranch> branches) {
+	MedialComponent(List<MedialNode> nodes, List<MedialBranch> branches, Vertex protectedPeak) {
 		this.nodes = List.copyOf(nodes);
 		this.branches = List.copyOf(branches);
+		peak = protectedPeak != null ? protectedPeak : branches.stream()
+				.max(Comparator.comparingDouble(MedialBranch::maximumRadius)).orElseThrow().peak();
 	}
 
-	/** Nodes reachable from any branch in this component. */
+	Vertex peak() {
+		return peak;
+	}
+
+	/** All nodes, including the single isolated node when no branches remain. */
 	public List<MedialNode> nodes() {
 		return nodes;
 	}
@@ -36,8 +46,8 @@ public final class MedialComponent {
 		return branches.stream().mapToDouble(MedialBranch::length).sum();
 	}
 
-	/** Largest disk in this component, using the first branch in case of equal maxima. */
+	/** A largest disk in this component. Pruning preserves the chosen centre even when several disks tie. */
 	public InscribedDisk largestDisk() {
-		return MedialAxis.largest(branches).orElseThrow();
+		return InscribedDisk.at(peak);
 	}
 }
