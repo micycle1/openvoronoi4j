@@ -162,6 +162,17 @@ final class Topology implements GraphView {
 			return null;
 		}
 		Vec bin = bucket(p);
+		// Incident pieces often share an exact endpoint. Only a miss needs
+		// the tolerance search across neighboring buckets.
+		var exact = buckets.get(bin);
+		if (exact != null) {
+			for (Vertex v : exact) {
+				if (positions.get(v).equals(p)) {
+					stars.add(v);
+					return v;
+				}
+			}
+		}
 		Vertex nearest = null;
 		double best = TOL;
 		for (int i = -1; i <= 1; i++) {

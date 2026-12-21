@@ -5,6 +5,7 @@ import static com.github.micycle1.openvoronoi4j.ConstructionStrategy.*;
 
 import java.util.*;
 import org.junit.jupiter.api.Test;
+import com.github.micycle1.openvoronoi4j.internal.construction.Frontier;
 import com.github.micycle1.openvoronoi4j.internal.discovery.CandidateGraph;
 import com.github.micycle1.openvoronoi4j.internal.discovery.Key;
 
@@ -105,6 +106,28 @@ class CandidateGraphTest {
 			}
 		}
 		assertTrue(count >= 360 && count < 5000, "directed pairs " + count);
+	}
+
+	@Test
+	void gridHasOnlyHorizontalAndVerticalNeighbors() {
+		List<Vec> points = new ArrayList<>();
+		for (int i = 0; i < 100; i++) {
+			points.add(new Vec(i % 10, i / 10));
+		}
+		List<Site> sites = new ArrayList<>();
+		points.forEach(v -> sites.add(new PointSite(new SiteId(sites.size()), v)));
+		var frame = new Frontier(sites, null, INCREMENTAL, 2, null);
+		var graph = new Topology(frame);
+		int count = 0;
+		for (Vec point : points) {
+			for (var h : graph.incident(new Key.Point(frame.local(point)))) {
+				var neighbor = (Feature.Point) h.twin().cell().orElseThrow().feature();
+				assertEquals(1, point.distance(neighbor.position()));
+				assertTrue(graph.incident(frame.key(neighbor)).contains(h.twin()));
+				count++;
+			}
+		}
+		assertEquals(360, count);
 	}
 
 	@Test

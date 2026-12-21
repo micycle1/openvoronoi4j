@@ -74,6 +74,32 @@ class SegmentConflictTest {
 		assertEquals(new HashSet<>(liveVertices), new HashSet<>(vertices.values()));
 	}
 
+	@Test
+	void pointPrefixesMatchExhaustiveTopology() {
+		// Start with parallel strips, then open a fan, create multiway
+		// vertices and finally cut through the interior of the diagram.
+		var points = new ArrayList<>(List.of(new double[] { -1, 0 }, new double[] { 1, 0 }, new double[] { 0, 0 },
+				new double[] { .5, 0 }, new double[] { 0, 1 }, new double[] { 1, 1 }, new double[] { -1, 1 }));
+		points.addAll(StressTest.random(701, 0, 18).points());
+		for (boolean bounded : List.of(false, true)) {
+			var b = VoronoiDiagram.builder();
+			if (bounded) {
+				b.clipTo(StressTest.BOX);
+			}
+			for (double[] point : points) {
+				b.addPoint(point[0], point[1]);
+				var expected = b.options(REFERENCE).build();
+				var actual = b.options(REFERENCE.withStrategy(ConstructionStrategy.INCREMENTAL)).build();
+				if (expected.edges().isEmpty()) {
+					assertEquals(1, actual.cells().size());
+					assertTrue(actual.edges().isEmpty());
+				} else {
+					compare(expected, actual);
+				}
+			}
+		}
+	}
+
 	private static void check(StressTest.Input in, Envelope clip) {
 		var b = VoronoiDiagram.builder().options(REFERENCE);
 		if (clip != null) {
