@@ -7,6 +7,11 @@ public final class Vectors {
 	private Vectors() {
 	}
 
+	/** Horner evaluation in the same order as o + (u + q*t)*t. */
+	public static Vec evaluate(Vec o, Vec u, Vec q, double t) {
+		return new Vec(o.x() + (u.x() + q.x() * t) * t, o.y() + (u.y() + q.y() * t) * t);
+	}
+
 	public static Vec add(Vec a, Vec b) {
 		return new Vec(a.x() + b.x(), a.y() + b.y());
 	}

@@ -87,7 +87,8 @@ final class Topology implements GraphView {
 				retire(v);
 				continue;
 			}
-			for (HalfEdge h : v.outgoing()) {
+			for (int i = 0; i < v.degree(); i++) {
+				HalfEdge h = v.outgoing(i);
 				h.twin().unlinkNext();
 				Label label = labels.get(h);
 				if (label != null) {
@@ -200,11 +201,12 @@ final class Topology implements GraphView {
 
 	private void connect(Vertex v) {
 		v.sort();
-		var out = v.outgoing();
-		for (HalfEdge h : out) {
+		for (int i = 0; i < v.degree(); i++) {
+			HalfEdge h = v.outgoing(i);
 			HalfEdge in = h.twin(), next = null;
 			double best = Double.POSITIVE_INFINITY;
-			for (HalfEdge candidate : out) {
+			for (int j = 0; j < v.degree(); j++) {
+				HalfEdge candidate = v.outgoing(j);
 				if (candidate == h || !Objects.equals(labels.get(in), labels.get(candidate))) {
 					continue;
 				}
@@ -220,7 +222,7 @@ final class Topology implements GraphView {
 			}
 			if (next == null) {
 				throw new VoronoiConstructionException("Open boundary at " + v.point() + " for " + labels.get(in) + " incident "
-						+ out.stream().map(e -> e.edge().role() + ":" + labels.get(e)).toList());
+						+ v.outgoing().stream().map(e -> e.edge().role() + ":" + labels.get(e)).toList());
 			}
 			in.link(next);
 		}

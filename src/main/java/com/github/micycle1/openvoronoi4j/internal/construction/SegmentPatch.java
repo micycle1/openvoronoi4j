@@ -105,6 +105,7 @@ public final class SegmentPatch implements CandidateGraph {
 			}
 		}
 		Set<Cell> visited = new HashSet<>();
+		Cuts ts = new Cuts();
 		Set<Edge> tested = new HashSet<>();
 		while (!queue.isEmpty()) {
 			Cell cell = queue.remove();
@@ -113,7 +114,7 @@ public final class SegmentPatch implements CandidateGraph {
 			}
 			reached.add(frame.key(cell.feature()));
 			for (HalfEdge h : cell.halfEdges()) {
-				if (tested.add(h.edge()) && conflictIntervals(frame, topology.geometry(h.edge()), wall) > 0) {
+				if (tested.add(h.edge()) && conflictIntervals(frame, topology.geometry(h.edge()), wall, ts) > 0) {
 					queue.add(h.twin().cell().orElseThrow());
 				}
 			}
@@ -121,16 +122,20 @@ public final class SegmentPatch implements CandidateGraph {
 		return reached;
 	}
 
-	private static void cuts(Curve c, Vec base, Vec normal, List<Double> ts) {
-		Roots.solve(dot(c.quadratic(), normal), dot(c.axis(), normal), dot(sub(c.origin(), base), normal), ts::add);
+	private static void cuts(Curve c, Vec base, Vec normal, Cuts ts) {
+		Roots.solve(dot(c.quadratic(), normal), dot(c.axis(), normal), dot(sub(c.origin(), base), normal), ts);
 	}
 
 	public static int conflictIntervals(Frontier frame, Piece e, Wall s) {
+		return conflictIntervals(frame, e, s, new Cuts());
+	}
+
+	private static int conflictIntervals(Frontier frame, Piece e, Wall s, Cuts ts) {
 		if (e.role() == Edge.Role.GENERATOR || e.role() == Edge.Role.CLIP_BOUNDARY) {
 			return 0;
 		}
 		Curve c = e.curve();
-		List<Double> ts = new ArrayList<>();
+		ts.clear();
 		Key first = frame.key(e.left().feature()), second = frame.key(e.right().feature());
 		Wall oldWall = first instanceof Wall u ? u : second instanceof Wall v ? v : null;
 		Vec focus = oldWall == null ? ((Key.Point) first).position() : null;
@@ -148,20 +153,23 @@ public final class SegmentPatch implements CandidateGraph {
 			}
 			for (int sign : new int[] { -1, 1 }) {
 				Vec normal = add(s.n(), mul(w.n(), sign));
-				Roots.solve(dot(c.quadratic(), normal), dot(c.axis(), normal), s.height(c.origin()) + sign * w.height(c.origin()), ts::add);
+				Roots.solve(dot(c.quadratic(), normal), dot(c.axis(), normal), s.height(c.origin()) + sign * w.height(c.origin()), ts);
 			}
 		} else {
 			// Point-point bisector is linear. Compare squared distances.
 			Vec delta = sub(c.origin(), focus);
 			double a = dot(s.n(), c.axis()), b = s.height(c.origin());
-			Roots.solve(fixedProjection ? 0 : a * a - dot(c.axis(), c.axis()), 2 * (a * b - dot(c.axis(), delta)), b * b - dot(delta, delta), ts::add);
+			Roots.solve(fixedProjection ? 0 : a * a - dot(c.axis(), c.axis()), 2 * (a * b - dot(c.axis(), delta)), b * b - dot(delta, delta), ts);
 		}
-		ts.removeIf(t -> !(t > c.min() && t < c.max()));
 		ts.add(c.max());
-		ts.sort(Double::compare);
+		ts.sort();
 		int intervals = 0;
 		double lo = c.min();
-		for (double hi : ts) {
+		for (int i = 0; i < ts.size(); i++) {
+			double hi = ts.get(i);
+			if (hi > c.max()) {
+				break;
+			}
 			if (hi > lo) {
 				double t = mid(lo, hi);
 				Vec p = c.at(t);
@@ -177,7 +185,7 @@ public final class SegmentPatch implements CandidateGraph {
 					// In particular, a shared endpoint can round into the open projection
 					// strip. Check finite-segment distances against both incident owners.
 					Vec q = frame.world(p);
-					if (Distances.compareExact(q, s.site(), e.left().feature()) < 0 && Distances.compareExact(q, s.site(), e.right().feature()) < 0) {
+					if (Distances.closerThanBoth(q, s.site(), e.left().feature(), e.right().feature())) {
 						intervals++;
 					}
 				} else if (gap < 0) {

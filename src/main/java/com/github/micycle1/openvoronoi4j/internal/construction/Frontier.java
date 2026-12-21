@@ -31,6 +31,8 @@ public final class Frontier {
 	private final List<Wall> walls = new ArrayList<>();
 	private final Map<Vec, Key.Point> pointOf = new HashMap<>();
 	private final Map<SegmentSite, Wall> wallOf = new HashMap<>();
+	// Clipping and branch tracing run sequentially within this construction.
+	private final Cuts cuts = new Cuts();
 	private List<Piece> pieces = new ArrayList<>();
 	private final Vec offset;
 	private final double scale;
@@ -244,16 +246,19 @@ public final class Frontier {
 		Curve c = piece.curve;
 		Vec o = c.origin(), u = c.axis(), q = c.quadratic();
 		double min = c.min(), max = c.max();
-		var cuts = new ArrayList<>(List.of(min, max));
+		cuts.clear();
+		cuts.add(min);
+		cuts.add(max);
 		for (double x : new double[] { bounds.getMinX(), bounds.getMaxX() }) {
 			new Poly(o.x() - x, u.x(), q.x()).roots(cuts);
 		}
 		for (double y : new double[] { bounds.getMinY(), bounds.getMaxY() }) {
 			new Poly(o.y() - y, u.y(), q.y()).roots(cuts);
 		}
-		cuts.sort(Double::compare);
+		cuts.sort();
 		double start = min;
-		for (double end : cuts) {
+		for (int i = 0; i < cuts.size(); i++) {
+			double end = cuts.get(i);
 			if (end <= start || end > max) {
 				continue;
 			}
@@ -336,12 +341,8 @@ public final class Frontier {
 			return new Poly(c * c, 2 * c * b, b * b);
 		}
 
-		void roots(List<Double> cuts) {
-			Roots.solve(a, b, c, t -> {
-				if (Double.isFinite(t)) {
-					cuts.add(t);
-				}
-			});
+		void roots(Cuts cuts) {
+			Roots.solve(a, b, c, cuts);
 		}
 	}
 
@@ -349,7 +350,6 @@ public final class Frontier {
 		final Vec o, u, q, focus, second;
 		final Wall wall, other;
 		final Edge.Role role;
-		final List<Double> cuts = new ArrayList<>();
 		final Collection<Vec> contacts;
 		final Collection<Wall> competitors;
 
@@ -375,7 +375,7 @@ public final class Frontier {
 		}
 
 		Vec at(double t) {
-			return add(o, mul(add(u, mul(q, t)), t));
+			return evaluate(o, u, q, t);
 		}
 
 		Poly projection(Vec p, Vec n) {
@@ -447,8 +447,7 @@ public final class Frontier {
 			}
 		}
 
-		boolean active(double t) {
-			Vec p = at(t);
+		boolean active(double t, Vec p) {
 			if (box != null && !(p.x() > box.getMinX() && p.x() < box.getMaxX() && p.y() > box.getMinY() && p.y() < box.getMaxY())) {
 				return false;
 			}
@@ -560,10 +559,11 @@ public final class Frontier {
 				pointLine();
 				return;
 			}
+			cuts.clear();
 			events();
 			cuts.add(Double.NEGATIVE_INFINITY);
 			cuts.add(Double.POSITIVE_INFINITY);
-			cuts.sort(Double::compare);
+			cuts.sort();
 			double start = Double.NaN, prev = cuts.get(0);
 			Label left = null, right = null;
 			for (int i = 1; i < cuts.size(); i++) {
@@ -572,15 +572,15 @@ public final class Frontier {
 					continue;
 				}
 				double t = mid(prev, end);
-				boolean keep = active(t);
+				Vec p = at(t);
+				boolean keep = active(t, p);
 				Label l = null, r = null;
 				if (keep) {
-					Vec p = at(t), normal = normal(unit(add(u, mul(q, 2 * t))));
-
 					if (role == GENERATOR) {
 						l = new Label(new Feature.Segment(wall.site()), Cell.Side.LEFT);
 						r = new Label(l.feature, Cell.Side.RIGHT);
 					} else if (role == BISECTOR) {
+						Vec normal = normal(unit(add(u, mul(q, 2 * t))));
 						Vec a = focus != null ? focus : sub(p, mul(wall.n(), wall.height(p)));
 						Wall partner = other == null ? wall : other;
 						Vec b = second != null ? second : sub(p, mul(partner.n(), partner.height(p)));
@@ -736,6 +736,25 @@ public final class Frontier {
 
 	/** Whether a1 - a0 and b1 - b0 are exactly parallel. */
 	static boolean parallel(Vec a0, Vec a1, Vec b0, Vec b1) {
+		// Equal coordinates decide axis-aligned cases exactly, including zero vectors.
+		if (b0.y() == b1.y()) {
+			return b0.x() == b1.x() || a0.y() == a1.y();
+		}
+		if (b0.x() == b1.x()) {
+			return a0.x() == a1.x();
+		}
+		if (a0.x() == a1.x() || a0.y() == a1.y()) {
+			return a0.x() == a1.x() && a0.y() == a1.y();
+		}
+		double x = (a1.x() - a0.x()) * (b1.y() - b0.y());
+		double y = (a1.y() - a0.y()) * (b1.x() - b0.x());
+		// Each product has two rounded differences and one multiplication.
+		// For normal products the error is below 4 ulps each (subnormal
+		// differences are exact). Allow for the final subtraction as well.
+		if (Double.isFinite(x) && Double.isFinite(y) && Math.min(Math.abs(x), Math.abs(y)) >= Double.MIN_NORMAL
+				&& Math.abs(x - y) > 16 * Math.ulp(Math.max(Math.abs(x), Math.abs(y)))) {
+			return false;
+		}
 		return Exact.signum(new Exact.Poly() {
 			@Override
 			public <V> V eval(Exact.Arith<V> m) {

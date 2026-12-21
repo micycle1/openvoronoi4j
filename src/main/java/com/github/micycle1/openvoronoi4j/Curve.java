@@ -19,15 +19,17 @@ public sealed interface Curve permits Curve.Line, Curve.Parabola {
 	double max();
 
 	default Vec quadratic() {
-		return new Vec(0, 0);
+		return Line.ZERO;
 	}
 
 	default Vec at(double t) {
-		return add(origin(), mul(add(axis(), mul(quadratic(), t)), t));
+		return evaluate(origin(), axis(), quadratic(), t);
 	}
 
 	default Vec tangent(double t) {
-		return add(axis(), mul(quadratic(), 2 * t));
+		Vec u = axis(), q = quadratic();
+		double s = 2 * t;
+		return new Vec(u.x() + q.x() * s, u.y() + q.y() * s);
 	}
 
 	default boolean isUnbounded() {
@@ -76,6 +78,7 @@ public sealed interface Curve permits Curve.Line, Curve.Parabola {
 	}
 
 	record Line(Vec origin, Vec axis, double min, double max) implements Curve {
+		private static final Vec ZERO = new Vec(0, 0);
 	}
 
 	record Parabola(Vec origin, Vec axis, Vec quadratic, double min, double max) implements Curve {

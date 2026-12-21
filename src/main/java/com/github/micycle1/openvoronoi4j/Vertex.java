@@ -49,6 +49,14 @@ public final class Vertex {
 		}));
 	}
 
+	int degree() {
+		return outgoing.size();
+	}
+
+	HalfEdge outgoing(int index) {
+		return outgoing.get(index);
+	}
+
 	public List<HalfEdge> outgoing() {
 		return List.copyOf(outgoing);
 	}

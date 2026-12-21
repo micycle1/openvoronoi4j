@@ -25,9 +25,15 @@ final class PointCandidates implements CandidateGraph {
 
 	@Override
 	public Competitors competitors(Key a, Key b) {
-		Set<Vec> points = new LinkedHashSet<>();
-		for (Key feature : List.of(a, b)) {
-			for (Key neighbor : of(feature)) {
+		// Each adjacency is already unique. Preserve their ordered union without
+		// allocating another hash table and an entry per contact for every edge.
+		Set<Key> first = of(a), second = of(b);
+		var points = new ArrayList<Vec>(first.size() + second.size());
+		for (Key neighbor : first) {
+			points.add(((Key.Point) neighbor).position());
+		}
+		for (Key neighbor : second) {
+			if (!first.contains(neighbor)) {
 				points.add(((Key.Point) neighbor).position());
 			}
 		}
