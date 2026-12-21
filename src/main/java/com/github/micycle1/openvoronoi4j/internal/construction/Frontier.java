@@ -42,6 +42,9 @@ public final class Frontier {
 	private CandidateGraph graph;
 	private final List<Edge> source;
 	private final double radius;
+	// Exhaustive point branches independently construct the same sorted
+	// triple. Intern its center so assembly never snaps a short point edge.
+	private final Map<Vec, Vec> centers = new HashMap<>();
 	private final Map<Vec, Integer> order = new HashMap<>();
 	private final Deque<Wall> pending = new ArrayDeque<>();
 	private final Map<Vec, List<Wall>> fans = new HashMap<>();
@@ -53,14 +56,27 @@ public final class Frontier {
 		for (Site s : sites) {
 			extent.expandToInclude(s.bounds());
 		}
-		offset = new Vec(extent.getMinX() + extent.getWidth() / 2, extent.getMinY() + extent.getHeight() / 2);
+		// Only translate an axis if every subtraction is exact. A rounded
+		// difference can change an orientation even without merging any sites.
+		double ox = extent.getMinX() + extent.getWidth() / 2, oy = extent.getMinY() + extent.getHeight() / 2;
+		if (clip != null) {
+			ox = exactOffset(ox, clip.getMinX(), clip.getMaxX());
+			oy = exactOffset(oy, clip.getMinY(), clip.getMaxY());
+		}
+		for (Site site : sites) {
+			Envelope e = site.bounds();
+			ox = exactOffset(ox, e.getMinX(), e.getMaxX());
+			oy = exactOffset(oy, e.getMinY(), e.getMaxY());
+		}
+		offset = new Vec(ox, oy);
 		double size = Math.max(extent.getWidth(), extent.getHeight());
 		scale = size == 0 ? 1 : Math.scalb(1.0, Math.getExponent(size));
 		Envelope rectangle = clip == null ? null
 				: new Envelope(local(new Vec(clip.getMinX(), clip.getMinY())).coordinate(), local(new Vec(clip.getMaxX(), clip.getMaxY())).coordinate());
 		pointDual = source == null && strategy == ConstructionStrategy.INCREMENTAL;
-		box = pointDual ? null : rectangle;
-		finalClip = pointDual ? rectangle : null;
+		boolean clipAfterConstruction = pointDual || source == null && sites.stream().allMatch(PointSite.class::isInstance);
+		box = clipAfterConstruction ? null : rectangle;
+		finalClip = clipAfterConstruction ? rectangle : null;
 		Map<Vec, List<Site>> owners = new LinkedHashMap<>();
 		for (Site s : sites) {
 			if (s instanceof PointSite p) {
@@ -75,6 +91,9 @@ public final class Frontier {
 		}
 		owners.forEach((p, o) -> {
 			Vec position = local(p);
+			if (!mul(position, scale).equals(sub(p, offset))) {
+				throw new VoronoiConstructionException("Normalization lost input precision");
+			}
 			pointOf.put(p, new Key.Point(position));
 			points.put(position, new Feature.Point(p, o));
 		});
@@ -92,6 +111,16 @@ public final class Frontier {
 		} else if (source == null) {
 			graph = CandidateGraph.exhaustive(points.keySet(), walls);
 		}
+	}
+
+	private static double exactOffset(double offset, double min, double max) {
+		return exactDifference(min, offset) && exactDifference(max, offset) ? offset : 0;
+	}
+
+	// TwoDiff residual, including the low bits lost from the offset.
+	private static boolean exactDifference(double x, double offset) {
+		double d = x - offset, recovered = x - d;
+		return (x - (d + recovered)) + (recovered - offset) == 0;
 	}
 
 	public boolean hasNextWall() {
@@ -168,17 +197,15 @@ public final class Frontier {
 		if (box != null) {
 			return 0; // Exhaustive reconstruction already clipped the diagram.
 		}
-		double window = radius;
-		for (int i = 0;; i++, window *= 4) {
-			try {
-				new Exterior().verify(points, walls, edges, window);
-				return i;
-			} catch (Exterior.Expand e) {
-				if (i >= limit) {
-					throw new VoronoiConstructionException("Cannot certify exterior after " + i + " expansions");
-				}
+		double extent = new Exterior().verify(points, walls, edges);
+		int expansions = 0;
+		for (double window = radius; window <= extent; window *= 4) {
+			if (expansions == limit) {
+				throw new VoronoiConstructionException("Cannot certify exterior after " + limit + " expansions");
 			}
+			expansions++;
 		}
+		return expansions;
 	}
 
 	public Vec local(Vec p) {
@@ -285,11 +312,11 @@ public final class Frontier {
 
 	/** Dual events have shared endpoint objects. Rectangle contacts do not. */
 	public boolean sharedPointEvents() {
-		return pointDual || source != null && walls.isEmpty();
+		return walls.isEmpty();
 	}
 
 	public boolean isPointEvent(Vec p) {
-		return pointDual || inside(p, box);
+		return source == null || inside(p, box);
 	}
 
 	private void dualEdge(Vec a, Vec b, Vec start, Vec end) {
@@ -452,7 +479,7 @@ public final class Frontier {
 				if (focus != null) {
 					// A contact on the line through both foci never meets their bisector.
 					// The rounded axis would otherwise give a spurious root near 1e16.
-					if (second != null && org.locationtech.jts.algorithm.Orientation.index(focus.coordinate(), second.coordinate(), p.coordinate()) == 0) {
+					if (second != null && Delaunay.orient(focus.x(), focus.y(), second.x(), second.y(), p.x(), p.y()) == 0) {
 						continue;
 					}
 					// Squared point distances cancel to an affine equation in x and y.
@@ -547,7 +574,8 @@ public final class Frontier {
 		Vec center(Vec p) {
 			Vec[] triple = { focus, second, p };
 			Arrays.sort(triple, Comparator.comparingDouble(Vec::x).thenComparingDouble(Vec::y));
-			return new Vec(org.locationtech.jts.geom.Triangle.circumcentreDD(triple[0].coordinate(), triple[1].coordinate(), triple[2].coordinate()));
+			Vec center = new Vec(org.locationtech.jts.geom.Triangle.circumcentreDD(triple[0].coordinate(), triple[1].coordinate(), triple[2].coordinate()));
+			return centers.computeIfAbsent(center, k -> k);
 		}
 
 		void pointLine() {
@@ -557,7 +585,7 @@ public final class Frontier {
 				if (p.equals(focus) || p.equals(second)) {
 					continue;
 				}
-				int sign = org.locationtech.jts.algorithm.Orientation.index(focus.coordinate(), second.coordinate(), p.coordinate());
+				int sign = Delaunay.orient(focus.x(), focus.y(), second.x(), second.y(), p.x(), p.y());
 				if (sign == 0) {
 					if (dot(sub(p, focus), sub(p, second)) < 0) {
 						return;

@@ -1,6 +1,6 @@
 package com.github.micycle1.openvoronoi4j;
 
-import static com.github.micycle1.openvoronoi4j.internal.numeric.Vectors.*;
+import com.github.micycle1.openvoronoi4j.internal.numeric.Distances;
 
 import org.locationtech.jts.geom.*;
 
@@ -34,14 +34,11 @@ public record SegmentSite(SiteId id, Vec a, Vec b) implements Site {
 
 	@Override
 	public Vec closest(Vec p) {
-		Vec u = unit(sub(b, a));
-		double t = dot(sub(p, a), u);
-		if (t <= 0) {
-			return a;
-		}
-		if (t >= length()) {
-			return b;
-		}
-		return add(a, mul(u, t));
+		return Distances.project(this, p).contact();
+	}
+
+	@Override
+	public double distance(Vec p) {
+		return Distances.project(this, p).distance();
 	}
 }

@@ -18,7 +18,7 @@ import com.github.micycle1.openvoronoi4j.internal.numeric.Exact;
  * {@link #orient} and {@link #incircle}, so the result is a valid Delaunay
  * triangulation for every input.
  */
-final class Delaunay {
+public final class Delaunay {
 	private static final int GHOST = -1;
 	private final double[] x, y;
 	private int[] vertex = new int[96], neighbor = new int[96];
@@ -328,11 +328,11 @@ final class Delaunay {
 	}
 
 	/** Sign of the orientation of a, b, c: positive when counterclockwise. */
-	static int orient(double ax, double ay, double bx, double by, double cx, double cy) {
+	public static int orient(double ax, double ay, double bx, double by, double cx, double cy) {
 		double left = (ax - cx) * (by - cy), right = (ay - cy) * (bx - cx), det = left - right;
 		// Shewchuk's ccwerrboundA.
 		double bound = 3.3306690738754716e-16 * (Math.abs(left) + Math.abs(right));
-		if (det > bound || -det > bound) {
+		if (bound >= Double.MIN_NORMAL && Math.abs(det) > bound) {
 			return det > 0 ? 1 : -1;
 		}
 		return Exact.signum(new Exact.Poly() {
@@ -341,6 +341,12 @@ final class Delaunay {
 				return m.cross(m.sub(m.of(ax), m.of(cx)), m.sub(m.of(ay), m.of(cy)), m.sub(m.of(bx), m.of(cx)), m.sub(m.of(by), m.of(cy)));
 			}
 		});
+	}
+
+	// Four factors, each with at most 53 significant bits. This range
+	// keeps even the low bits of products and the error bound normal.
+	private static boolean safeFactor(double d) {
+		return d == 0 || Math.abs(d) >= 0x1p-190 && Math.abs(d) <= 0x1p190;
 	}
 
 	/** Positive when d lies inside the circle through counterclockwise a, b, c. */
@@ -353,7 +359,8 @@ final class Delaunay {
 		double permanent = (Math.abs(bc) + Math.abs(cb)) * alift + (Math.abs(ca) + Math.abs(ac)) * blift + (Math.abs(ab) + Math.abs(ba)) * clift;
 		// Shewchuk's iccerrboundA.
 		double bound = 1.1102230246251577e-15 * permanent;
-		if (det > bound || -det > bound) {
+		if (Math.abs(det) > bound && safeFactor(adx) && safeFactor(ady) && safeFactor(bdx) && safeFactor(bdy)
+				&& safeFactor(cdx) && safeFactor(cdy)) {
 			return det > 0 ? 1 : -1;
 		}
 		return Exact.signum(new Exact.Poly() {

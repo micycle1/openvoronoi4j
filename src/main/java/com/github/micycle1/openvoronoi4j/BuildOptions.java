@@ -20,7 +20,8 @@ public record BuildOptions(int maxWindowExpansions, int maxFallbackSites, Valida
 		return new BuildOptions(maxWindowExpansions, limit, validation, strategy);
 	}
 
-	public static final BuildOptions DEFAULT = new BuildOptions(24, 256, ValidationLevel.NONE);
+	// A factor of four per step covers the full finite exponent range.
+	public static final BuildOptions DEFAULT = new BuildOptions(512, 256, ValidationLevel.NONE);
 
 	public BuildOptions {
 		Objects.requireNonNull(validation);

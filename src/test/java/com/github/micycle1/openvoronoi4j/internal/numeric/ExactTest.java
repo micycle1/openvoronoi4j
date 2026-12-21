@@ -8,6 +8,27 @@ import java.util.Random;
 import org.junit.jupiter.api.Test;
 
 class ExactTest {
+	@Test
+	void intermediateUnderflowCannotCertifySign() {
+		assertEquals(1, Exact.signum(new Exact.Poly() {
+			@Override
+			public <V> V eval(Exact.Arith<V> m) {
+				V x = m.of(0x1p-600), y = m.of(0x1p600);
+				return m.sub(m.mul(m.mul(m.sq(x), y), y), m.of(.5));
+			}
+		}));
+	}
+
+	@Test
+	void extremeQuadraticScales() {
+		for (double s : new double[] { 0x1p-600, 0x1p600 }) {
+			var roots = new ArrayList<Double>();
+			Roots.solve(s, -3 * s, 2 * s, roots::add);
+			roots.sort(Double::compare);
+			assertEquals(List.of(1d, 2d), roots);
+		}
+	}
+
 	/**
 	 * Sign and the stage that decided it: 0 double, 1 DD, 2 Quadruple, 3
 	 * BigDecimal.

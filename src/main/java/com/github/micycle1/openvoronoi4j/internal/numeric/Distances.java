@@ -1,5 +1,7 @@
 package com.github.micycle1.openvoronoi4j.internal.numeric;
 
+import java.math.BigDecimal;
+import java.math.MathContext;
 import com.github.micycle1.openvoronoi4j.*;
 
 /**
@@ -26,12 +28,7 @@ public final class Distances {
 				if (a.x() == b.x()) {
 					return axis(p, a, b, p.y(), a.y(), b.y());
 				}
-				Exact.Poly dot = new Exact.Poly() {
-					@Override
-					public <V> V eval(Exact.Arith<V> m) {
-						return m.add(m.mul(diff(m, p.x(), a.x()), diff(m, b.x(), a.x())), m.mul(diff(m, p.y(), a.y()), diff(m, b.y(), a.y())));
-					}
-				};
+				Exact.Poly dot = dot(p, a, b);
 				if (Exact.compare(dot, length(a, b)) >= 0) {
 					return new Squared(p, b, null);
 				}
@@ -50,9 +47,16 @@ public final class Distances {
 			if (start < end ? x >= end : x <= end) {
 				return new Squared(p, b, null);
 			}
-			// Interior projection has one coordinate identical to the query.
-			Vec foot = a.y() == b.y() ? new Vec(p.x(), a.y()) : new Vec(a.x(), p.y());
-			return new Squared(p, foot, null);
+			return new Squared(p, a, b);
+		}
+
+		static Exact.Poly dot(Vec p, Vec a, Vec b) {
+			return new Exact.Poly() {
+				@Override
+				public <V> V eval(Exact.Arith<V> m) {
+					return m.add(m.mul(diff(m, p.x(), a.x()), diff(m, b.x(), a.x())), m.mul(diff(m, p.y(), a.y()), diff(m, b.y(), a.y())));
+				}
+			};
 		}
 
 		static Exact.Poly length(Vec a, Vec b) {
@@ -79,6 +83,64 @@ public final class Distances {
 		<V> V den(Exact.Arith<V> m) {
 			return b == null ? m.of(1) : length(a, b).eval(m);
 		}
+	}
+
+	/** Null means the perpendicular foot lies strictly inside the segment. */
+	public static Vec endpoint(SegmentSite line, Vec p) {
+		var region = Squared.of(line, p);
+		return region.b == null ? region.a : null;
+	}
+
+	public static NearestSite project(SegmentSite line, Vec p) {
+		Vec end = endpoint(line, p);
+		if (end != null) {
+			return new NearestSite(line, end, p.distance(end));
+		}
+		Vec a = line.a(), b = line.b();
+		if (a.y() == b.y()) {
+			return new NearestSite(line, new Vec(p.x(), a.y()), Math.abs(p.y() - a.y()));
+		}
+		if (a.x() == b.x()) {
+			return new NearestSite(line, new Vec(a.x(), p.y()), Math.abs(p.x() - a.x()));
+		}
+		double dx = b.x() - a.x(), dy = b.y() - a.y();
+		double left = dx * (p.y() - a.y()), right = dy * (p.x() - a.x());
+		double det = left - right, length = Math.hypot(dx, dy);
+		if (Double.isFinite(length) && Double.isFinite(det) && Math.abs(det) >= Double.MIN_NORMAL
+				&& Math.abs(det) > .25 * Math.max(Math.abs(left), Math.abs(right))) {
+			double norm2 = dx * dx + dy * dy;
+			double ratio = det / norm2;
+			if (norm2 >= Double.MIN_NORMAL && Double.isFinite(ratio) && Math.abs(ratio) >= Double.MIN_NORMAL) {
+				Vec foot = new Vec(Math.fma(ratio, dy, p.x()), Math.fma(-ratio, dx, p.y()));
+				return new NearestSite(line, foot, Math.abs(det / length));
+			}
+		}
+		// Cancellation can occur in the coordinate differences themselves.
+		// Form both projection numerators exactly before rounding the quotients.
+		var mc = MathContext.DECIMAL128;
+		var x = new BigDecimal(p.x());
+		var y = new BigDecimal(p.y());
+		var u = Squared.diff(Exact.BIG, b.x(), a.x());
+		var v = Squared.diff(Exact.BIG, b.y(), a.y());
+		var cross = Exact.BIG.cross(u, v, x.subtract(new BigDecimal(a.x())), y.subtract(new BigDecimal(a.y())));
+		var norm2 = u.multiply(u).add(v.multiply(v));
+		var foot = new Vec(x.multiply(norm2).add(v.multiply(cross)).divide(norm2, mc).doubleValue(),
+				y.multiply(norm2).subtract(u.multiply(cross)).divide(norm2, mc).doubleValue());
+		return new NearestSite(line, foot, cross.abs().divide(norm2.sqrt(mc), mc).doubleValue());
+	}
+
+	public static boolean onEndpointNormal(SegmentSite line, Vec p, Vec origin) {
+		Vec a = line.a(), b = line.b();
+		return Exact.signum(origin.distance(a) < origin.distance(b) ? Squared.dot(p, a, b) : Squared.dot(p, b, a)) == 0;
+	}
+
+	public static boolean equidistant(Vec p, Feature left, Feature right) {
+		var a = squared(p, left);
+		var b = squared(p, right);
+		if (left instanceof Feature.Segment && a.b == null || right instanceof Feature.Segment && b.b == null) {
+			return false;
+		}
+		return compareExact(a, b) == 0;
 	}
 
 	public static int compare(Vec p, NearestSite a, NearestSite b) {

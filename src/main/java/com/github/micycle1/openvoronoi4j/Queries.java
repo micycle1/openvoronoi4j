@@ -2,6 +2,7 @@ package com.github.micycle1.openvoronoi4j;
 
 import static com.github.micycle1.openvoronoi4j.internal.numeric.Distances.compare;
 
+import com.github.micycle1.openvoronoi4j.internal.numeric.Distances;
 import java.util.*;
 import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.index.strtree.STRtree;
@@ -38,8 +39,7 @@ final class Queries {
 		}
 		for (Object item : candidates) {
 			Site s = (Site) item;
-			Vec q = s.closest(p);
-			hits.add(new NearestSite(s, q, p.distance(q)));
+			hits.add(s instanceof SegmentSite line ? Distances.project(line, p) : new NearestSite(s, s.closest(p), s.distance(p)));
 		}
 		hits.sort((a, b) -> {
 			int c = compare(p, a, b);

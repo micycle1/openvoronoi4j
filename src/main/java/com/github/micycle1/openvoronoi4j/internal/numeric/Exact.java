@@ -369,6 +369,11 @@ public final class Exact {
 		}
 
 		private Tracked<V> result(V value, double magnitude, int error, boolean exact, int lo, int hi) {
+			// A lost low bit can be amplified by later products. The magnitude
+			// itself uses double even in the wider stages. Poison the entire path.
+			if (lo < -1074 || !Double.isFinite(magnitude)) {
+				magnitude = Double.NaN;
+			}
 			boolean fits = exact && (lo >= hi || (hi - lo <= precision && lo >= minLo && hi <= maxHi));
 			return new Tracked<>(value, magnitude, fits ? error : error + 1, fits, lo, hi);
 		}

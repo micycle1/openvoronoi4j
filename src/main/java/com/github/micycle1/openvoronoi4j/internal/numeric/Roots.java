@@ -1,5 +1,7 @@
 package com.github.micycle1.openvoronoi4j.internal.numeric;
 
+import java.math.BigDecimal;
+import java.math.MathContext;
 import java.util.function.DoubleConsumer;
 
 public final class Roots {
@@ -19,29 +21,33 @@ public final class Roots {
 		}
 		double ac = 4 * a * c;
 		double disc = Math.fma(b, b, -ac);
-		if (Math.abs(disc) <= 8 * Math.ulp(Math.max(b * b, Math.abs(ac)))) {
-			Exact.Poly d = new Exact.Poly() {
-				@Override
-				public <V> V eval(Exact.Arith<V> m) {
-					return m.sub(m.sq(m.of(b)), m.mul(m.of(4), m.mul(m.of(a), m.of(c))));
-				}
-			};
-			int sign = Exact.signum(d);
-			// In Quadruple b^2 and 4ac are exact, so the difference is correctly rounded.
-			disc = sign <= 0 ? sign : Exact.QUAD.toDouble(d.eval(Exact.QUAD));
-			if (disc == 0 && sign > 0) {
-				disc = Double.MIN_VALUE;
-			}
-		}
-		if (disc < 0) {
+		if (!Double.isFinite(disc) || Math.abs(disc) < Double.MIN_NORMAL
+				|| Math.abs(disc) <= 8 * Math.ulp(Math.max(b * b, Math.abs(ac)))) {
+			solveWide(new BigDecimal(a), new BigDecimal(b), new BigDecimal(c), out);
 			return;
 		}
-		if (disc == 0) {
-			out.accept(-b / (2 * a));
+		if (disc < 0) {
 			return;
 		}
 		double q = -.5 * (b + Math.copySign(Math.sqrt(disc), b));
 		out.accept(q / a);
 		out.accept(c / q);
+	}
+
+	// Keep the discriminant exact and both divisions in wide arithmetic.
+	private static void solveWide(BigDecimal a, BigDecimal b, BigDecimal c, DoubleConsumer out) {
+		var mc = MathContext.DECIMAL128;
+		var disc = b.multiply(b).subtract(a.multiply(c).multiply(BigDecimal.valueOf(4)));
+		if (disc.signum() < 0) {
+			return;
+		}
+		if (disc.signum() == 0) {
+			out.accept(b.negate().divide(a.add(a), mc).doubleValue());
+			return;
+		}
+		var root = disc.sqrt(mc);
+		var q = b.add(b.signum() < 0 ? root.negate() : root).multiply(BigDecimal.valueOf(-.5));
+		out.accept(q.divide(a, mc).doubleValue());
+		out.accept(c.divide(q, mc).doubleValue());
 	}
 }

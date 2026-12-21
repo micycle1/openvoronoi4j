@@ -4,7 +4,7 @@ import static com.github.micycle1.openvoronoi4j.internal.construction.Frontier.*
 import static com.github.micycle1.openvoronoi4j.internal.numeric.Vectors.*;
 
 import java.util.*;
-import org.locationtech.jts.algorithm.Orientation;
+import com.github.micycle1.openvoronoi4j.internal.discovery.Delaunay;
 import com.github.micycle1.openvoronoi4j.*;
 import com.github.micycle1.openvoronoi4j.internal.discovery.Wall;
 
@@ -23,7 +23,7 @@ final class Exterior {
 	private final Map<Crossing, Ray> expected = new HashMap<>();
 
 	private static int turn(Vec a, Vec b, Vec c) {
-		return Orientation.index(a.coordinate(), b.coordinate(), c.coordinate());
+		return Delaunay.orient(a.x(), a.y(), b.x(), b.y(), c.x(), c.y());
 	}
 
 	private static void append(List<Vec> chain, Vec p) {
@@ -87,16 +87,15 @@ final class Exterior {
 		}
 	}
 
-	void verify(Map<Vec, Feature.Point> points, List<Wall> walls, Collection<Piece> pieces, double radius) {
+	double verify(Map<Vec, Feature.Point> points, List<Wall> walls, Collection<Piece> pieces) {
+		double extent = 0;
 		predict(points, walls);
 		for (Piece piece : pieces) {
 			Curve c = piece.curve();
 			for (double t : new double[] { c.min(), c.max() }) {
 				if (Double.isFinite(t)) {
 					Vec p = c.at(t);
-					if (Math.max(Math.abs(p.x()), Math.abs(p.y())) >= radius) {
-						throw new Expand();
-					}
+					extent = Math.max(extent, Math.max(Math.abs(p.x()), Math.abs(p.y())));
 				}
 			}
 			if (!Double.isFinite(c.max())) {
@@ -107,10 +106,8 @@ final class Exterior {
 			}
 		}
 		if (!expected.isEmpty()) {
-			throw new Expand();
+			throw new VoronoiConstructionException("Missing exterior contacts " + expected.keySet());
 		}
-	}
-
-	static final class Expand extends RuntimeException {
+		return extent;
 	}
 }

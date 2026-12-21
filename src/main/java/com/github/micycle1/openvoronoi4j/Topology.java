@@ -81,6 +81,14 @@ final class Topology implements GraphView {
 			detach(e.forward(), stars, changed);
 			detach(e.reverse(), stars, changed);
 		}
+		// Remove stale bucket entries before resolving any new endpoints.
+		stars.removeIf(v -> {
+			if (!v.isolated()) {
+				return false;
+			}
+			retire(v);
+			return true;
+		});
 		for (Piece p : additions) {
 			Vertex a = vertex(p.start(), stars), b = vertex(p.end(), stars);
 			if (a != null && a == b) {
@@ -172,11 +180,11 @@ final class Topology implements GraphView {
 		}
 		if (events != null) {
 			Vertex shared = events.get(p);
-			if (shared != null) {
+			if (shared != null && vertices.contains(shared)) {
 				stars.add(shared);
 				return shared;
 			}
-			if (seeding && frame.isPointEvent(p)) {
+			if (shared != null || seeding && frame.isPointEvent(p)) {
 				Vertex v = register(p, bucket(p));
 				events.put(p, v);
 				stars.add(v);
