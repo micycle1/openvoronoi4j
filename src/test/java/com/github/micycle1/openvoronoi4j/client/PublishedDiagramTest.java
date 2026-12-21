@@ -28,7 +28,7 @@ class PublishedDiagramTest {
 
 	@Test
 	void rebuildingAndClippingPreserveThePublishedGraph() {
-		var b = VoronoiDiagram.builder().options(BuildOptions.DEFAULT.withCandidates(CandidateStrategy.NATIVE));
+		var b = VoronoiDiagram.builder().options(BuildOptions.DEFAULT.withStrategy(ConstructionStrategy.INCREMENTAL));
 		var id = b.addSegment(-1, 0, 1, 0);
 		b.addPoint(0, 1);
 		var first = b.build();

@@ -3,22 +3,28 @@ package com.github.micycle1.openvoronoi4j;
 import java.util.Objects;
 
 /**
- * Resource bounds for analytic recovery and optional post-construction checks.
+ * Construction settings. Incremental builds may retry exhaustively on failure
+ * when the input has at most {@code maxFallbackSites} sites. Set it to zero to
+ * propagate the original failure without retrying.
  */
-public record BuildOptions(int maxWindowExpansions, int maxFallbackSites, ValidationLevel validation, CandidateStrategy candidates) {
+public record BuildOptions(int maxWindowExpansions, int maxFallbackSites, ValidationLevel validation, ConstructionStrategy strategy) {
 	public BuildOptions(int maxWindowExpansions, int maxFallbackSites, ValidationLevel validation) {
-		this(maxWindowExpansions, maxFallbackSites, validation, CandidateStrategy.AUTO);
+		this(maxWindowExpansions, maxFallbackSites, validation, ConstructionStrategy.INCREMENTAL);
 	}
 
-	public BuildOptions withCandidates(CandidateStrategy strategy) {
+	public BuildOptions withStrategy(ConstructionStrategy strategy) {
 		return new BuildOptions(maxWindowExpansions, maxFallbackSites, validation, strategy);
+	}
+
+	public BuildOptions withMaxFallbackSites(int limit) {
+		return new BuildOptions(maxWindowExpansions, limit, validation, strategy);
 	}
 
 	public static final BuildOptions DEFAULT = new BuildOptions(24, 256, ValidationLevel.NONE);
 
 	public BuildOptions {
 		Objects.requireNonNull(validation);
-		Objects.requireNonNull(candidates);
+		Objects.requireNonNull(strategy);
 		if (maxWindowExpansions < 0 || maxFallbackSites < 0) {
 			throw new IllegalArgumentException("Negative build budget");
 		}

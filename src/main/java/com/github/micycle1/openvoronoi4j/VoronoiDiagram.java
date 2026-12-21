@@ -5,7 +5,6 @@ import static com.github.micycle1.openvoronoi4j.internal.numeric.Vectors.*;
 import java.util.*;
 import org.locationtech.jts.geom.*;
 import org.locationtech.jts.index.strtree.STRtree;
-import com.github.micycle1.openvoronoi4j.internal.construction.Exterior;
 import com.github.micycle1.openvoronoi4j.internal.construction.Frontier;
 import com.github.micycle1.openvoronoi4j.internal.validation.Validator;
 
@@ -14,14 +13,14 @@ public final class VoronoiDiagram {
 	private final BuildOptions options;
 	private final Map<SiteId, List<Cell>> byOwner = new HashMap<>();
 	private final String fallback;
-	private final CandidateStrategy discovery;
+	private final ConstructionStrategy constructionStrategy;
 
 	/**
 	 * Actual strategy after recovery. Empty for empty inputs and clipping existing
 	 * curves.
 	 */
-	public Optional<CandidateStrategy> candidateStrategy() {
-		return Optional.ofNullable(discovery);
+	public Optional<ConstructionStrategy> constructionStrategy() {
+		return Optional.ofNullable(constructionStrategy);
 	}
 
 	private final int expansions;
@@ -53,7 +52,7 @@ public final class VoronoiDiagram {
 		if (sites.isEmpty()) {
 			expansions = 0;
 			fallback = null;
-			discovery = null;
+			constructionStrategy = null;
 			edges = List.of();
 			vertices = List.of();
 			cells = List.of();
@@ -63,15 +62,8 @@ public final class VoronoiDiagram {
 		Frontier frontier;
 		Topology graph;
 		String reason = null;
-		CandidateStrategy strategy = options.candidates();
-		boolean mixed = sites.stream().anyMatch(SegmentSite.class::isInstance);
-		if (strategy == CandidateStrategy.AUTO) {
-			strategy = mixed ? CandidateStrategy.NATIVE : CandidateStrategy.DELAUNAY;
-		}
-		if (source == null && strategy == CandidateStrategy.DELAUNAY && mixed) {
-			throw new IllegalArgumentException("DELAUNAY requires point sites only");
-		}
-		int count = 0;
+		ConstructionStrategy strategy = options.strategy();
+		int count;
 		// Larger inputs have more chances for nearly collinear hull events.
 		// This only seeds the search. The exterior check still decides when to stop.
 		double radius = clip == null ? Math.max(2, Math.min(256, sites.size() / 4.0)) : 2;
@@ -79,30 +71,22 @@ public final class VoronoiDiagram {
 			try {
 				frontier = new Frontier(sites, clip, strategy, radius, source);
 				graph = new Topology(frontier);
-				if (source == null && strategy == CandidateStrategy.NATIVE) {
-					count = graph.finishNative(options.maxWindowExpansions());
-				}
+				count = source == null ? graph.finish(options.maxWindowExpansions()) : 0;
 				break;
-			} catch (Exterior.Expand insufficient) {
-				if (count >= options.maxWindowExpansions()) {
-					throw new VoronoiConstructionException("Cannot certify exterior after " + count + " expansions");
-				}
-				count++;
-				radius *= 4;
 			} catch (AssertionError | RuntimeException failure) {
-				if (source != null || options.candidates() == CandidateStrategy.NATIVE || strategy == CandidateStrategy.EXHAUSTIVE) {
+				if (source != null || strategy == ConstructionStrategy.EXHAUSTIVE || options.maxFallbackSites() == 0) {
 					throw failure;
 				}
 				if (sites.size() > options.maxFallbackSites()) {
 					throw new VoronoiConstructionException("Exhaustive rebuild exceeds fallback budget", failure);
 				}
 				reason = failure.toString();
-				strategy = CandidateStrategy.EXHAUSTIVE;
+				strategy = ConstructionStrategy.EXHAUSTIVE;
 			}
 		}
 		expansions = count;
 		fallback = reason;
-		discovery = source == null ? strategy : null;
+		constructionStrategy = source == null ? strategy : null;
 		edges = List.copyOf(graph.edges);
 		vertices = List.copyOf(graph.vertices);
 		features = frontier.features();
@@ -139,9 +123,9 @@ public final class VoronoiDiagram {
 	/**
 	 * Insert one segment between two existing point features (including segment
 	 * endpoints). The source snapshot and existing site IDs are preserved. The last
-	 * site of the result is the new segment. Replays the sites in a fresh native
-	 * build. For multiple segments, queue them on a builder with
-	 * CandidateStrategy.NATIVE and build once.
+	 * site of the result is the new segment. Replays the sites in a fresh
+	 * incremental build. For multiple segments, queue them on a builder with
+	 * ConstructionStrategy.INCREMENTAL and build once.
 	 */
 	public VoronoiDiagram withSegment(double ax, double ay, double bx, double by) {
 		Vec a = new Vec(ax, ay), b = new Vec(bx, by);
@@ -164,7 +148,7 @@ public final class VoronoiDiagram {
 			index.insert(s.bounds(), s);
 		}
 		index.build();
-		return new VoronoiDiagram(List.copyOf(updated), index, clip, options.withCandidates(CandidateStrategy.NATIVE), null);
+		return new VoronoiDiagram(List.copyOf(updated), index, clip, options.withStrategy(ConstructionStrategy.INCREMENTAL), null);
 	}
 
 	public VoronoiDiagram clipTo(Envelope envelope) {

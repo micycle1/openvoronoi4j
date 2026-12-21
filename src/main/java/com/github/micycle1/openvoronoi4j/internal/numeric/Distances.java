@@ -3,7 +3,8 @@ package com.github.micycle1.openvoronoi4j.internal.numeric;
 import com.github.micycle1.openvoronoi4j.*;
 
 /**
- * Filtered comparisons shared by site queries and native conflict discovery.
+ * Filtered comparisons shared by site queries and incremental conflict
+ * discovery.
  */
 public final class Distances {
 	private Distances() {

@@ -1,7 +1,7 @@
 package com.github.micycle1.openvoronoi4j;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static com.github.micycle1.openvoronoi4j.CandidateStrategy.*;
+import static com.github.micycle1.openvoronoi4j.ConstructionStrategy.*;
 
 import java.util.*;
 import org.junit.jupiter.api.Test;
@@ -9,15 +9,14 @@ import com.github.micycle1.openvoronoi4j.internal.discovery.CandidateGraph;
 import com.github.micycle1.openvoronoi4j.internal.discovery.Key;
 
 class CandidateGraphTest {
-	private static VoronoiDiagram build(StressTest.Input input, CandidateStrategy strategy, boolean bounded) {
+	private static VoronoiDiagram build(StressTest.Input input, ConstructionStrategy strategy, boolean bounded) {
 		var b = input.builder().options(new BuildOptions(24, 0, ValidationLevel.FULL, strategy));
 		if (bounded) {
 			b.clipTo(StressTest.BOX);
 		}
 		var diagram = b.build();
 		assertTrue(diagram.fallbackReason().isEmpty());
-		var expected = strategy == AUTO ? (input.segments().isEmpty() ? DELAUNAY : NATIVE) : strategy;
-		assertEquals(Optional.of(expected), diagram.candidateStrategy());
+		assertEquals(Optional.of(strategy), diagram.constructionStrategy());
 		return diagram;
 	}
 
@@ -40,66 +39,72 @@ class CandidateGraphTest {
 		return result;
 	}
 
-	private static void compare(StressTest.Input input, CandidateStrategy... strategies) {
+	private static void compare(StressTest.Input input) {
 		for (boolean bounded : List.of(true, false)) {
 			var reference = build(input, EXHAUSTIVE, bounded);
-			for (var strategy : strategies) {
-				var d = build(input, strategy, bounded);
-				assertEquals(StressTest.shape(reference), StressTest.shape(d), strategy.name());
-				assertEquals(contacts(reference), contacts(d), strategy.name());
-			}
+			var incremental = build(input, INCREMENTAL, bounded);
+			assertEquals(StressTest.shape(reference), StressTest.shape(incremental));
+			assertEquals(contacts(reference), contacts(incremental));
+		}
+	}
+
+	@Test
+	void defaultAndExplicitIncrementalUseTheSameRecoveryBudget() {
+		var defaults = BuildOptions.DEFAULT;
+		assertEquals(INCREMENTAL, defaults.strategy());
+		assertEquals(defaults, defaults.withStrategy(INCREMENTAL));
+		var strict = defaults.withMaxFallbackSites(0);
+		assertEquals(0, strict.withStrategy(EXHAUSTIVE).maxFallbackSites());
+		assertThrows(IllegalArgumentException.class, () -> defaults.withMaxFallbackSites(-1));
+		for (var input : List.of(StressTest.random(4, 0, 5), StressTest.random(4, 3, 5))) {
+			assertEquals(Optional.of(INCREMENTAL), input.builder().build().constructionStrategy());
 		}
 	}
 
 	@Test
 	void points() {
 		for (int i = 0; i < 10; i++) {
-			compare(StressTest.random(i, 0, 30), DELAUNAY, SPATIAL, AUTO);
+			compare(StressTest.random(i, 0, 30));
 		}
-		compare(new StressTest.Input(List.of(new double[] { 0, 0 }, new double[] { 1, 0 }, new double[] { -1, 0 }, new double[] { .5, 0 }), List.of()),
-				DELAUNAY, SPATIAL);
-		compare(new StressTest.Input(List.of(new double[] { 1, 1 }, new double[] { 1, -1 }, new double[] { -1, 1 }, new double[] { -1, -1 }), List.of()),
-				DELAUNAY, SPATIAL);
+		compare(new StressTest.Input(List.of(new double[] { 0, 0 }, new double[] { 1, 0 }, new double[] { -1, 0 }, new double[] { .5, 0 }), List.of()));
+		compare(new StressTest.Input(List.of(new double[] { 1, 1 }, new double[] { 1, -1 }, new double[] { -1, 1 }, new double[] { -1, -1 }), List.of()));
 	}
 
 	@Test
 	void mixed() {
 		for (int i = 0; i < 5; i++) {
-			compare(StressTest.random(i, 8, 7), SPATIAL, NATIVE, AUTO);
+			compare(StressTest.random(i, 8, 7));
 		}
-		compare(StressTest.stars(2, 2, 3), SPATIAL, NATIVE);
-		compare(StressTest.random(42, 12, 0), SPATIAL, AUTO);
-		assertThrows(IllegalArgumentException.class, () -> StressTest.random(5, 1, 1).builder().options(BuildOptions.DEFAULT.withCandidates(DELAUNAY)).build());
+		compare(StressTest.stars(2, 2, 3));
+		compare(StressTest.random(42, 12, 0));
 	}
 
 	@Test
 	void exteriorAndReclipping() {
 		var input = new StressTest.Input(List.of(new double[] { -1, 0 }, new double[] { 1, 0 }), List.of(new double[] { 0, 1e-6, 0, 1 }));
-		var d = build(input, SPATIAL, false);
+		var d = build(input, INCREMENTAL, false);
 		assertTrue(d.windowExpansions() > 0);
 		assertEquals(contacts(build(input, EXHAUSTIVE, false)), contacts(d));
 		var clipped = d.clipTo(StressTest.BOX);
-		assertTrue(clipped.candidateStrategy().isEmpty());
+		assertTrue(clipped.constructionStrategy().isEmpty());
 		assertEquals(contacts(build(input, EXHAUSTIVE, true)), contacts(clipped));
 	}
 
 	@Test
-	void sparseGraphsPruneAndStaySymmetric() {
+	void pointSeedPrunesAndStaysSymmetric() {
 		List<Vec> points = new ArrayList<>();
 		for (int i = 0; i < 100; i++) {
 			points.add(new Vec(i % 10, i / 10));
 		}
-		for (var strategy : List.of(SPATIAL, DELAUNAY)) {
-			var graph = CandidateGraph.discover(strategy, points, List.of(), StressTest.BOX);
-			int count = 0;
-			for (Vec point : points) {
-				for (var neighbor : graph.of(new Key.Point(point))) {
-					assertTrue(graph.of(neighbor).contains(new Key.Point(point)));
-					count++;
-				}
+		var graph = CandidateGraph.discover(INCREMENTAL, points, List.of());
+		int count = 0;
+		for (Vec point : points) {
+			for (var neighbor : graph.of(new Key.Point(point))) {
+				assertTrue(graph.of(neighbor).contains(new Key.Point(point)));
+				count++;
 			}
-			assertTrue(count >= 360 && count < 5000, strategy + " directed pairs " + count);
 		}
+		assertTrue(count >= 360 && count < 5000, "directed pairs " + count);
 	}
 
 	@Test

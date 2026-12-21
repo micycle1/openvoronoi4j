@@ -3,6 +3,7 @@ package com.github.micycle1.openvoronoi4j.internal.numeric;
 import com.mvohm.quadruple.Quadruple;
 import java.math.BigDecimal;
 import java.math.MathContext;
+import java.util.Arrays;
 import java.util.concurrent.atomic.LongAdder;
 import org.locationtech.jts.math.DD;
 
@@ -27,7 +28,7 @@ public final class Exact {
 	}
 
 	public static long[] decisions() {
-		return java.util.Arrays.stream(DECIDED).mapToLong(LongAdder::sum).toArray();
+		return Arrays.stream(DECIDED).mapToLong(LongAdder::sum).toArray();
 	}
 
 	/**

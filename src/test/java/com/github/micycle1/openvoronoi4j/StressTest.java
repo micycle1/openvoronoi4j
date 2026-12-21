@@ -218,7 +218,7 @@ class StressTest {
 		// adjacency at all. Small inputs only, since it is quadratic or worse.
 		if (bounded != null && bounded.sites().size() <= 40) {
 			try {
-				var exhaustive = new Topology(new Frontier(bounded.sites(), BOX, CandidateStrategy.EXHAUSTIVE, 2, null));
+				var exhaustive = new Topology(new Frontier(bounded.sites(), BOX, ConstructionStrategy.EXHAUSTIVE, 2, null));
 				String shape = exhaustive.cells.size() + "c/" + exhaustive.edges.size() + "e/" + exhaustive.vertices.size() + "v";
 				if (!shape.equals(shape(bounded))) {
 					failures.add("exhaustive " + shape + " != auto " + shape(bounded));

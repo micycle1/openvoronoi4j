@@ -58,7 +58,7 @@ public final class Diagnose {
 
 	static String describe(VoronoiDiagram d) {
 		return StressTest.shape(d) + " expansions=" + d.windowExpansions() + " "
-				+ d.fallbackReason().map(r -> "FALLBACK " + r).orElseGet(() -> d.candidateStrategy().map(Enum::name).orElse("none"));
+				+ d.fallbackReason().map(r -> "FALLBACK " + r).orElseGet(() -> d.constructionStrategy().map(Enum::name).orElse("none"));
 	}
 
 	static void inspect(String file) throws Exception {

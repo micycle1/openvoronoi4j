@@ -1,8 +1,7 @@
 package com.github.micycle1.openvoronoi4j.internal.discovery;
 
 import java.util.*;
-import org.locationtech.jts.geom.Envelope;
-import com.github.micycle1.openvoronoi4j.CandidateStrategy;
+import com.github.micycle1.openvoronoi4j.ConstructionStrategy;
 import com.github.micycle1.openvoronoi4j.Vec;
 
 /**
@@ -20,12 +19,10 @@ public interface CandidateGraph {
 
 	Competitors competitors(Key a, Key b);
 
-	static CandidateGraph discover(CandidateStrategy strategy, Collection<Vec> points, List<Wall> walls, Envelope clip) {
+	static CandidateGraph discover(ConstructionStrategy strategy, Collection<Vec> points, List<Wall> walls) {
 		return switch (strategy) {
-			case DELAUNAY, NATIVE -> new PointCandidates(List.copyOf(points));
-			case SPATIAL -> new SpatialCandidates(points, walls, clip);
+			case INCREMENTAL -> new PointCandidates(List.copyOf(points));
 			case EXHAUSTIVE -> new ExhaustiveCandidates(points, walls);
-			case AUTO -> throw new IllegalArgumentException("Resolve AUTO before discovery");
 		};
 	}
 }

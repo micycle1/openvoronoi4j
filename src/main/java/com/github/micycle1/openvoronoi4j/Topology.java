@@ -48,7 +48,7 @@ final class Topology implements GraphView {
 		replace(edit.removed(), edit.added());
 	}
 
-	int finishNative(int expansionLimit) {
+	int finish(int expansionLimit) {
 		while (frame.hasNextWall()) {
 			insertNext();
 		}

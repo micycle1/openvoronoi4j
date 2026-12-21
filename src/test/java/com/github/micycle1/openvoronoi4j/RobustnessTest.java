@@ -188,10 +188,10 @@ class RobustnessTest {
 			b.addPoint(Math.cos(a), Math.sin(a));
 		}
 		// Spokes 1 and 7 have nonzero orientation but their rounded projection is zero.
-		var reference = b.options(BuildOptions.DEFAULT.withCandidates(CandidateStrategy.EXHAUSTIVE)).build();
-		var nativeSeed = b.options(BuildOptions.DEFAULT.withCandidates(CandidateStrategy.NATIVE)).build();
-		assertEquals(StressTest.shape(reference), StressTest.shape(nativeSeed));
-		nativeSeed.validate(ValidationLevel.FULL).throwIfInvalid();
+		var reference = b.options(BuildOptions.DEFAULT.withStrategy(ConstructionStrategy.EXHAUSTIVE)).build();
+		var pointSeed = b.options(BuildOptions.DEFAULT.withStrategy(ConstructionStrategy.INCREMENTAL)).build();
+		assertEquals(StressTest.shape(reference), StressTest.shape(pointSeed));
+		pointSeed.validate(ValidationLevel.FULL).throwIfInvalid();
 	}
 
 	// Default discovery must handle all adjacent walls at a high-valence junction.
@@ -206,7 +206,7 @@ class RobustnessTest {
 			var d = b.clipTo(BOX).build();
 			assertEquals(Optional.empty(), d.fallbackReason(), "fan " + k);
 			d.validate(ValidationLevel.FULL).throwIfInvalid();
-			var exhaustive = new Topology(new Frontier(d.sites(), BOX, CandidateStrategy.EXHAUSTIVE, 2, null));
+			var exhaustive = new Topology(new Frontier(d.sites(), BOX, ConstructionStrategy.EXHAUSTIVE, 2, null));
 			assertEquals(exhaustive.cells.size(), d.cells().size(), "fan " + k);
 			assertEquals(exhaustive.edges.size(), d.edges().size(), "fan " + k);
 			assertEquals(exhaustive.vertices.size(), d.vertices().size(), "fan " + k);

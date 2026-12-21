@@ -11,11 +11,11 @@ import com.github.micycle1.openvoronoi4j.internal.construction.SegmentPatch;
 import com.github.micycle1.openvoronoi4j.internal.discovery.Wall;
 
 /**
- * Compare every native edit, including its half-edge permutation, to a fresh
- * all-pairs build.
+ * Compare every incremental edit, including its half-edge permutation, to a
+ * fresh all-pairs build.
  */
 class SegmentConflictTest {
-	private static final BuildOptions REFERENCE = new BuildOptions(24, 0, ValidationLevel.NONE, CandidateStrategy.EXHAUSTIVE);
+	private static final BuildOptions REFERENCE = new BuildOptions(24, 0, ValidationLevel.NONE, ConstructionStrategy.EXHAUSTIVE);
 
 	private record Face(Vec point, Cell.Side side, List<Integer> owners) {
 	}
@@ -37,7 +37,7 @@ class SegmentConflictTest {
 	}
 
 	private static void compare(VoronoiDiagram expected, VoronoiDiagram actual) {
-		assertEquals(CandidateStrategy.NATIVE, actual.candidateStrategy().orElseThrow());
+		assertEquals(ConstructionStrategy.INCREMENTAL, actual.constructionStrategy().orElseThrow());
 		assertTrue(actual.fallbackReason().isEmpty());
 		actual.validate(ValidationLevel.FULL).throwIfInvalid();
 		compareGraph(expected, actual.edges(), actual.cells(), actual.vertices());
@@ -91,7 +91,7 @@ class SegmentConflictTest {
 		for (double[] s : in.segments()) {
 			sites.add(new SegmentSite(new SiteId(sites.size()), new Vec(s[0], s[1]), new Vec(s[2], s[3])));
 		}
-		var frame = new Frontier(sites, clip, CandidateStrategy.NATIVE, 2, null);
+		var frame = new Frontier(sites, clip, ConstructionStrategy.INCREMENTAL, 2, null);
 		var graph = new Topology(frame);
 		for (double[] s : in.segments()) {
 			try {
@@ -109,21 +109,21 @@ class SegmentConflictTest {
 				} else {
 					assertTrue(graph.edges.stream().noneMatch(e -> e.role() == Edge.Role.CLIP_BOUNDARY));
 					var expected = b.options(REFERENCE).build();
-					compare(expected, b.options(REFERENCE.withCandidates(CandidateStrategy.NATIVE)).build());
+					compare(expected, b.options(REFERENCE.withStrategy(ConstructionStrategy.INCREMENTAL)).build());
 				}
 			} catch (RuntimeException | AssertionError failure) {
 				throw new AssertionError("Inserting " + Arrays.toString(s) + " in " + clip + "\n" + in, failure);
 			}
 		}
 		var reference = b.options(REFERENCE).build();
-		graph.finishNative(24);
+		graph.finish(24);
 		compareGraph(reference, graph.edges, graph.cells, graph.vertices);
-		compare(reference, b.options(REFERENCE.withCandidates(CandidateStrategy.NATIVE)).build());
+		compare(reference, b.options(REFERENCE.withStrategy(ConstructionStrategy.INCREMENTAL)).build());
 	}
 
 	@Test
 	void twoConflictsOnOneEdge() {
-		var b = VoronoiDiagram.builder().options(BuildOptions.DEFAULT.withCandidates(CandidateStrategy.EXHAUSTIVE));
+		var b = VoronoiDiagram.builder().options(BuildOptions.DEFAULT.withStrategy(ConstructionStrategy.EXHAUSTIVE));
 		b.addPoint(0, 1);
 		b.addPoint(0, -1);
 		b.addPoint(-5, 2);
@@ -132,7 +132,7 @@ class SegmentConflictTest {
 		Vec a = new Vec(-5, 2), z = new Vec(5, 2);
 		var s = new SegmentSite(b.addSegment(-5, 2, 5, 2), a, z);
 		// On y = 0, sqrt(x*x + 1) > 2 exactly outside [-sqrt(3), sqrt(3)].
-		var frame = new Frontier(before.sites(), null, CandidateStrategy.EXHAUSTIVE, 2, null);
+		var frame = new Frontier(before.sites(), null, ConstructionStrategy.EXHAUSTIVE, 2, null);
 		var graph = new Topology(frame);
 		var piece = graph.edges.stream().map(graph::geometry).filter(e -> frame.world(e.curve().origin()).equals(new Vec(0, 0))).findFirst().orElseThrow();
 		assertEquals(2, SegmentPatch.conflictIntervals(frame, piece, new Wall(frame.local(a), frame.local(z), s, 0)));
@@ -145,7 +145,7 @@ class SegmentConflictTest {
 
 	private static VoronoiDiagram clipped(VoronoiBuilder b, Envelope clip) {
 		var expected = b.clipTo(clip).options(REFERENCE).build();
-		var actual = b.options(new BuildOptions(0, 0, ValidationLevel.NONE, CandidateStrategy.NATIVE)).build();
+		var actual = b.options(new BuildOptions(0, 0, ValidationLevel.NONE, ConstructionStrategy.INCREMENTAL)).build();
 		compare(expected, actual);
 		assertEquals(0, actual.windowExpansions());
 		return actual;
@@ -178,14 +178,14 @@ class SegmentConflictTest {
 		var in = StressTest.random(6, 6, 6);
 		var b = in.builder().clipTo(StressTest.BOX).options(REFERENCE);
 		var reference = b.build();
-		var frame = new Frontier(reference.sites(), StressTest.BOX, CandidateStrategy.NATIVE, 2, null);
+		var frame = new Frontier(reference.sites(), StressTest.BOX, ConstructionStrategy.INCREMENTAL, 2, null);
 		var graph = new Topology(frame);
 		while (frame.hasNextWall()) {
 			graph.insertNext();
 		}
 		var interior = graph.edges.stream().filter(e -> e.role() == Edge.Role.GENERATOR).toList();
 		assertEquals(6, interior.size());
-		graph.finishNative(0);
+		graph.finish(0);
 		assertTrue(graph.edges.containsAll(interior));
 		compareGraph(reference, graph.edges, graph.cells, graph.vertices);
 	}
@@ -239,7 +239,7 @@ class SegmentConflictTest {
 		var b = in.builder();
 		b.addPoint(.11, .12);
 		b.addPoint(.12, .13);
-		var before = b.options(BuildOptions.DEFAULT.withCandidates(CandidateStrategy.DELAUNAY)).build();
+		var before = b.options(BuildOptions.DEFAULT.withStrategy(ConstructionStrategy.INCREMENTAL)).build();
 		var after = before.withSegment(.11, .12, .12, .13);
 		for (Site s : before.sites()) {
 			assertSame(s, after.site(s.id()));
@@ -251,7 +251,7 @@ class SegmentConflictTest {
 		b.addSegment(.11, .12, .12, .13);
 		var reference = b.options(REFERENCE).build();
 		compare(reference, after);
-		var frame = new Frontier(reference.sites(), null, CandidateStrategy.NATIVE, 2, null);
+		var frame = new Frontier(reference.sites(), null, ConstructionStrategy.INCREMENTAL, 2, null);
 		var graph = new Topology(frame);
 		var original = Set.copyOf(graph.edges);
 		var originalCells = Set.copyOf(graph.cells);
@@ -300,8 +300,8 @@ class SegmentConflictTest {
 	}
 
 	@Test
-	void nativeBuildIsReadOnlyAndIndependentOfBuilderReuse() {
-		var b = VoronoiDiagram.builder().options(REFERENCE.withCandidates(CandidateStrategy.NATIVE));
+	void incrementalIsReadOnlyAndIndependentOfBuilderReuse() {
+		var b = VoronoiDiagram.builder().options(REFERENCE.withStrategy(ConstructionStrategy.INCREMENTAL));
 		b.addSegment(0, 0, 1, 0);
 		b.addSegment(1, 0, 1, 1);
 		var d = b.build();
@@ -337,16 +337,16 @@ class SegmentConflictTest {
 				if (clip != null) {
 					b.clipTo(clip);
 				}
-				var d = b.options(REFERENCE.withCandidates(CandidateStrategy.NATIVE)).build();
+				var d = b.options(REFERENCE.withStrategy(ConstructionStrategy.INCREMENTAL)).build();
 				compare(b.options(REFERENCE).build(), d);
 			}
 		}
 	}
 
 	@Test
-	void longNativeBuilds() {
+	void longIncrementalBuilds() {
 		for (boolean bounded : List.of(false, true)) {
-			var b = VoronoiDiagram.builder().options(REFERENCE.withCandidates(CandidateStrategy.NATIVE));
+			var b = VoronoiDiagram.builder().options(REFERENCE.withStrategy(ConstructionStrategy.INCREMENTAL));
 			var r = new Random(42);
 			for (int i = 0; i < 1000; i++) {
 				double x = r.nextDouble(-.45, .45), y = r.nextDouble(-.45, .45);
@@ -360,7 +360,7 @@ class SegmentConflictTest {
 				b.clipTo(new Envelope(-.5, .5, -.5, .5));
 			}
 			var d = b.build();
-			assertEquals(CandidateStrategy.NATIVE, d.candidateStrategy().orElseThrow());
+			assertEquals(ConstructionStrategy.INCREMENTAL, d.constructionStrategy().orElseThrow());
 			d.validate(ValidationLevel.FULL).throwIfInvalid();
 		}
 	}

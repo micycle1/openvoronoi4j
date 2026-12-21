@@ -13,7 +13,7 @@ import com.github.micycle1.openvoronoi4j.internal.discovery.Wall;
  * gap midpoint or an exposed segment endpoint. Check both incident labels on
  * every such transition, including collinear vertices along hull sides.
  */
-public final class Exterior {
+final class Exterior {
 	private record Crossing(Label before, Label after) {
 	}
 
@@ -111,6 +111,6 @@ public final class Exterior {
 		}
 	}
 
-	public static final class Expand extends RuntimeException {
+	static final class Expand extends RuntimeException {
 	}
 }

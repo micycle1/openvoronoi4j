@@ -43,7 +43,7 @@ public final class Frontier {
 	private final Deque<Wall> pending = new ArrayDeque<>();
 	private final Map<Vec, List<Wall>> fans = new HashMap<>();
 
-	public Frontier(List<Site> sites, Envelope clip, CandidateStrategy strategy, double radius, List<Edge> source) {
+	public Frontier(List<Site> sites, Envelope clip, ConstructionStrategy strategy, double radius, List<Edge> source) {
 		this.source = source;
 		this.radius = radius;
 		var extent = clip == null ? new Envelope() : new Envelope(clip);
@@ -55,9 +55,9 @@ public final class Frontier {
 		scale = size == 0 ? 1 : Math.scalb(1.0, Math.getExponent(size));
 		Envelope rectangle = clip == null ? null
 				: new Envelope(local(new Vec(clip.getMinX(), clip.getMinY())).coordinate(), local(new Vec(clip.getMaxX(), clip.getMaxY())).coordinate());
-		boolean nativeBuild = source == null && strategy == CandidateStrategy.NATIVE;
-		box = nativeBuild ? null : rectangle;
-		finalClip = nativeBuild ? rectangle : null;
+		boolean incremental = source == null && strategy == ConstructionStrategy.INCREMENTAL;
+		box = incremental ? null : rectangle;
+		finalClip = incremental ? rectangle : null;
 		Map<Vec, List<Site>> owners = new LinkedHashMap<>();
 		for (Site s : sites) {
 			if (s instanceof PointSite p) {
@@ -81,11 +81,11 @@ public final class Frontier {
 		for (Vec p : points.keySet()) {
 			order.put(p, order.size());
 		}
-		if (nativeBuild) {
+		if (incremental) {
 			pending.addAll(walls);
 			walls.clear();
 		}
-		graph = source == null ? CandidateGraph.discover(strategy, points.keySet(), walls, box) : null;
+		graph = source == null ? CandidateGraph.discover(strategy, points.keySet(), walls) : null;
 	}
 
 	public boolean hasNextWall() {
@@ -156,9 +156,12 @@ public final class Frontier {
 		return (!(x > c.min() && x < c.max()) || inside(c.at(x), bounds)) && (!(y > c.min() && y < c.max()) || inside(c.at(y), bounds));
 	}
 
-	// Native discovery is independent of the exterior certificate's window.
+	// Candidate discovery is independent of the exterior certificate's window.
 	// Expanding the window must never replay the insertions.
 	public int certify(Collection<Piece> edges, int limit) {
+		if (box != null) {
+			return 0; // Exhaustive reconstruction already clipped the diagram.
+		}
 		double window = radius;
 		for (int i = 0;; i++, window *= 4) {
 			try {
@@ -271,8 +274,6 @@ public final class Frontier {
 		trace(points.keySet(), walls, null);
 		if (box != null) {
 			boundary(box);
-		} else if (pending.isEmpty() && finalClip == null) {
-			new Exterior().verify(points, walls, pieces, radius);
 		}
 		return pieces;
 	}
