@@ -23,6 +23,7 @@ import com.github.micycle1.openvoronoi4j.geometry.Projection;
 import com.github.micycle1.openvoronoi4j.geometry.Vec;
 import com.github.micycle1.openvoronoi4j.medialaxis.*;
 import com.github.micycle1.openvoronoi4j.medialaxis.pruning.*;
+import com.github.micycle1.openvoronoi4j.pocket.*;
 import com.github.micycle1.openvoronoi4j.polygon.BoundarySegment;
 import com.github.micycle1.openvoronoi4j.polygon.PolygonDiagram;
 import com.github.micycle1.openvoronoi4j.query.Location;
@@ -52,6 +53,8 @@ class PublishedDiagramTest {
 				ContactType.class, ClearanceExtremum.class, ClearanceIntersection.class,
 				MedialAxis.class, MedialBranch.class, MedialComponent.class, MedialNode.class, MedialRegion.class,
 				Pruning.class, PruningMode.class, PruningStrategy.class, BranchMetrics.class,
+				MedialAxisPocket.class, MedialAxisPocket.Component.class, MedialAxisPocket.Step.class, MedialAxisPocket.Tangent.class,
+				SpiralToolPath.class, SpiralToolPath.Component.class, SpiralToolPath.Options.class,
 				InscribedDisk.class, Vec.class, ValidationLevel.class, ValidationReport.class, VoronoiConstructionException.class)) {
 			checkSignatures(type);
 		}
