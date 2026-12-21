@@ -1,6 +1,7 @@
 package com.github.micycle1.openvoronoi4j;
 
 import java.util.*;
+import org.locationtech.jts.algorithm.Orientation;
 import org.locationtech.jts.algorithm.RobustLineIntersector;
 import org.locationtech.jts.geom.*;
 import org.locationtech.jts.index.strtree.STRtree;
@@ -78,7 +79,11 @@ public final class VoronoiBuilder {
 	/** Adds each segment of the line, all with the same tag (may be null). */
 	public VoronoiBuilder addLineString(LineString line, Object tag) {
 		for (int i = 1; i < line.getNumPoints(); i++) {
-			addSegment(line.getCoordinateN(i - 1), line.getCoordinateN(i), tag);
+			Coordinate a = line.getCoordinateN(i - 1), b = line.getCoordinateN(i);
+			// Repeated vertices would make zero-length segments.
+			if (!a.equals2D(b)) {
+				addSegment(a, b, tag);
+			}
 		}
 		return this;
 	}
@@ -89,13 +94,55 @@ public final class VoronoiBuilder {
 
 	/**
 	 * Adds the shell and hole segments of the polygon, all with the same tag (may
-	 * be null). Tags group by {@code equals}; JTS geometries compare by shape, so
-	 * pass a distinct key per polygon if two can be identical.
+	 * be null). Rings are reoriented so the shell runs counter-clockwise and holes
+	 * clockwise: the polygon's interior is then always on the
+	 * {@link Cell.Side#LEFT} of its segments. Tags group by {@code equals}; JTS
+	 * geometries compare by shape, so pass a distinct key per polygon if two can be
+	 * identical.
 	 */
 	public VoronoiBuilder addBoundary(Polygon polygon, Object tag) {
-		addLineString(polygon.getExteriorRing(), tag);
+		addLineString(oriented(polygon.getExteriorRing(), true), tag);
 		for (int i = 0; i < polygon.getNumInteriorRing(); i++) {
-			addLineString(polygon.getInteriorRingN(i), tag);
+			addLineString(oriented(polygon.getInteriorRingN(i), false), tag);
+		}
+		return this;
+	}
+
+	private static LineString oriented(LinearRing ring, boolean counterClockwise) {
+		// Rings without area have no orientation to fix.
+		if (ring.getNumPoints() < 4 || Orientation.isCCWArea(ring.getCoordinates()) == counterClockwise) {
+			return ring;
+		}
+		return ring.reverse();
+	}
+
+	public VoronoiBuilder addGeometry(Geometry geometry) {
+		return addGeometry(geometry, null);
+	}
+
+	/**
+	 * Adds every part of the geometry, all with the same tag (may be null): points
+	 * as point sites, lines and rings as segments, and polygons by their shell and
+	 * hole segments. Collections and multi-geometries are walked recursively;
+	 * empty parts are skipped. The parts must not cross or overlap, as for the
+	 * other add methods.
+	 */
+	public VoronoiBuilder addGeometry(Geometry geometry, Object tag) {
+		if (geometry.isEmpty()) {
+			return this;
+		}
+		if (geometry instanceof Point p) {
+			addPoint(p.getCoordinate(), tag);
+		} else if (geometry instanceof LineString line) {
+			addLineString(line, tag);
+		} else if (geometry instanceof Polygon polygon) {
+			addBoundary(polygon, tag);
+		} else if (geometry instanceof GeometryCollection collection) {
+			for (int i = 0; i < collection.getNumGeometries(); i++) {
+				addGeometry(collection.getGeometryN(i), tag);
+			}
+		} else {
+			throw new IllegalArgumentException("Unsupported geometry type " + geometry.getGeometryType());
 		}
 		return this;
 	}
