@@ -17,22 +17,23 @@ import com.github.micycle1.openvoronoi4j.topology.Edge;
 import com.github.micycle1.openvoronoi4j.topology.HalfEdge;
 
 /**
- * Voronoi diagram of a polygon boundary with its interior regions identified.
- * A point inside a hole belongs to the exterior. Queries on {@link #diagram()}
+ * Voronoi diagram of a polygon boundary with its interior regions identified. A
+ * point inside a hole belongs to the exterior. Queries on {@link #diagram()}
  * still see the entire plane and measure distance to the nearest boundary.
  *
  * <pre>{@code
  * var domain = PolygonDiagram.of(polygon);
  * for (Edge edge : domain.interiorBisectors()) {
- *     System.out.println(edge.clearance().maximum());
+ * 	System.out.println(edge.clearance().maximum());
  * }
  * }</pre>
  *
- * <p>Shells run counterclockwise and holes clockwise. The polygon lies to
- * the left of each directed segment. A reflex corner can own an interior
- * point cell, so testing the side label alone would miss part of the polygon.
- * This class follows cell adjacency from left-side cells without crossing
- * the input segments. It never samples curves or changes the diagram.
+ * <p>
+ * Shells run counterclockwise and holes clockwise. The polygon lies to the left
+ * of each directed segment. A reflex corner can own an interior point cell, so
+ * testing the side label alone would miss part of the polygon. This class
+ * follows cell adjacency from left-side cells without crossing the input
+ * segments. It never samples curves or changes the diagram.
  */
 public final class PolygonDiagram {
 	private final VoronoiDiagram diagram;
@@ -44,19 +45,20 @@ public final class PolygonDiagram {
 	private final List<Edge> interiorTransitions;
 
 	/**
-	 * Builds from a valid JTS polygon or multipolygon. Empty input gives
-	 * an empty diagram. Repeated consecutive coordinates are ignored.
+	 * Builds from a valid JTS polygon or multipolygon. Empty input gives an empty
+	 * diagram. Repeated consecutive coordinates are ignored.
 	 *
 	 * @throws IllegalArgumentException for other geometry types, invalid polygons,
-	 *         or rings that meet in the interior of an unsplit segment
+	 *                                  or rings that meet in the interior of an
+	 *                                  unsplit segment
 	 */
 	public static PolygonDiagram of(Geometry geometry) {
 		return of(geometry, BuildOptions.DEFAULT);
 	}
 
 	/**
-	 * Builds with the given strategy and checks. As for {@link #of(Geometry)},
-	 * all coordinates are copied and the input geometry is left unchanged.
+	 * Builds with the given strategy and checks. As for {@link #of(Geometry)}, all
+	 * coordinates are copied and the input geometry is left unchanged.
 	 */
 	public static PolygonDiagram of(Geometry geometry, BuildOptions options) {
 		if (!(geometry instanceof Polygon || geometry instanceof MultiPolygon)) {
@@ -80,8 +82,7 @@ public final class PolygonDiagram {
 		return new PolygonDiagram(builder.build(), sources);
 	}
 
-	private static void addRing(VoronoiBuilder builder, Map<SiteId, BoundarySegment> sources,
-			LinearRing ring, int polygon, int number) {
+	private static void addRing(VoronoiBuilder builder, Map<SiteId, BoundarySegment> sources, LinearRing ring, int polygon, int number) {
 		Coordinate[] points = ring.getCoordinates();
 		boolean reverse = Orientation.isCCW(points) != (number == 0);
 		var indices = new ArrayList<Integer>();
@@ -168,6 +169,7 @@ public final class PolygonDiagram {
 
 	/**
 	 * Looks up the original component, ring and segment for an input site.
+	 * 
 	 * @throws IllegalArgumentException if the ID belongs to another diagram
 	 */
 	public BoundarySegment source(SiteId id) {
@@ -184,13 +186,14 @@ public final class PolygonDiagram {
 	}
 
 	/**
-	 * All interior feature cells. At a reflex corner, the region closest to
-	 * the corner has its own cell. Its boundary includes the transitions
-	 * to the two adjoining segment cells.
+	 * All interior feature cells. At a reflex corner, the region closest to the
+	 * corner has its own cell. Its boundary includes the transitions to the two
+	 * adjoining segment cells.
 	 *
-	 * <p>To draw only the Voronoi bisectors over a solid fill, fill the
-	 * input polygon once and stroke {@link #interiorBisectors()}. For
-	 * per-cell colours, fill these cells without stroking their outlines.
+	 * <p>
+	 * To draw only the Voronoi bisectors over a solid fill, fill the input polygon
+	 * once and stroke {@link #interiorBisectors()}. For per-cell colours, fill
+	 * these cells without stroking their outlines.
 	 */
 	public List<Cell> interiorCells() {
 		return interiorCells;
@@ -203,21 +206,21 @@ public final class PolygonDiagram {
 
 	/**
 	 * Each interior bisector once, excluding the polygon outline and
-	 * {@link #interiorTransitions()}. Use these edges for drawing the
-	 * boundaries between competing features inside the polygon.
+	 * {@link #interiorTransitions()}. Use these edges for drawing the boundaries
+	 * between competing features inside the polygon.
 	 */
 	public List<Edge> interiorBisectors() {
 		return interiorBisectors;
 	}
 
 	/**
-	 * Each interior {@link Edge.Role#FEATURE_TRANSITION} edge once.
-	 * Along such an edge the closest position on a segment coincides
-	 * with its endpoint. Crossing the edge changes which part of the
-	 * segment is closest. These edges close the feature cells but are
-	 * excluded from {@link #interiorBisectors()}.
+	 * Each interior {@link Edge.Role#FEATURE_TRANSITION} edge once. Along such an
+	 * edge the closest position on a segment coincides with its endpoint. Crossing
+	 * the edge changes which part of the segment is closest. These edges close the
+	 * feature cells but are excluded from {@link #interiorBisectors()}.
 	 *
-	 * @return an immutable list in diagram edge order, empty for a strictly convex polygon
+	 * @return an immutable list in diagram edge order, empty for a strictly convex
+	 *         polygon
 	 */
 	public List<Edge> interiorTransitions() {
 		return interiorTransitions;

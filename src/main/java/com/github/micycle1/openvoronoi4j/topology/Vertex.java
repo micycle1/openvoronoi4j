@@ -68,7 +68,9 @@ public final class Vertex {
 		}));
 	}
 
-	/** Number of geometric edges meeting here, including clip and generator edges. */
+	/**
+	 * Number of geometric edges meeting here, including clip and generator edges.
+	 */
 	public int degree() {
 		return outgoing.size();
 	}
@@ -97,7 +99,10 @@ public final class Vertex {
 		return cells().stream().flatMap(c -> c.owners().stream()).distinct().toList();
 	}
 
-	/** Distinct closest positions on the incident features. Shared endpoints count once. */
+	/**
+	 * Distinct closest positions on the incident features. Shared endpoints count
+	 * once.
+	 */
 	public List<Vec> contacts() {
 		// A segment and its endpoint feature meet on an endpoint normal.
 		// Use the endpoint exactly even when the rounded vertex projects

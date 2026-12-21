@@ -39,8 +39,7 @@ class PrecisionTest {
 			b.addSegment(-1, 0, 1, 0);
 			var diagram = b.build();
 			diagram.validate(ValidationLevel.FULL).throwIfInvalid();
-			var arc = diagram.bisectors().stream().filter(e -> e.curve() instanceof Curve.Parabola && e.curve().origin().x() == 0)
-					.findFirst().orElseThrow();
+			var arc = diagram.bisectors().stream().filter(e -> e.curve() instanceof Curve.Parabola && e.curve().origin().x() == 0).findFirst().orElseThrow();
 			assertEquals(-d / 2, arc.forward().source().orElseThrow().point().x());
 			assertEquals(d / 2, arc.reverse().source().orElseThrow().point().x());
 		}

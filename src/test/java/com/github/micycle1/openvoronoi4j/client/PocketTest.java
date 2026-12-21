@@ -135,8 +135,7 @@ class PocketTest {
 		assertEquals(1, c.lapCount());
 		assertTrue(c.points().size() > 1);
 		var plan = MedialAxisPocket.of(domain.medialAxis(), 0.25);
-		assertTrue(plan.components().get(0).steps().stream()
-				.filter(s -> s.to().radius() == 2).allMatch(s -> s.cutWidth() <= 0.25));
+		assertTrue(plan.components().get(0).steps().stream().filter(s -> s.to().radius() == 2).allMatch(s -> s.cutWidth() <= 0.25));
 		assertThrows(IllegalArgumentException.class, () -> MedialAxisPocket.of(domain.medialAxis(), 1e-20));
 		assertThrows(IllegalArgumentException.class, () -> SpiralToolPath.Options.of(1).withSamplingLength(-1));
 	}
@@ -186,8 +185,8 @@ class PocketTest {
 	void optionsStartFromDefaultsAndChangeOneSettingAtATime() {
 		var options = SpiralToolPath.Options.of(2);
 		assertEquals(new SpiralToolPath.Options(2, 0.5, 2, 2000, false, 0.02), options);
-		assertEquals(new SpiralToolPath.Options(2, 1, 3, 4, true, 5), options.withSmoothing(1).withSamplingLength(3)
-				.withMaxLaps(4).withRetainConstruction(true).withTolerance(5));
+		assertEquals(new SpiralToolPath.Options(2, 1, 3, 4, true, 5),
+				options.withSmoothing(1).withSamplingLength(3).withMaxLaps(4).withRetainConstruction(true).withTolerance(5));
 	}
 
 	@Test

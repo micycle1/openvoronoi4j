@@ -23,8 +23,7 @@ class PolygonDiagramTest {
 
 	@Test
 	void reflexCornerAndHoleRegionsAgreeWithJts() throws Exception {
-		for (String wkt : List.of("POLYGON ((0 0,8 0,8 3,3 3,3 8,0 8,0 0))",
-				"POLYGON ((0 0,12 0,12 12,0 12,0 0),(4 4,8 4,8 8,4 8,4 4))",
+		for (String wkt : List.of("POLYGON ((0 0,8 0,8 3,3 3,3 8,0 8,0 0))", "POLYGON ((0 0,12 0,12 12,0 12,0 0),(4 4,8 4,8 8,4 8,4 4))",
 				"MULTIPOLYGON (((0 0,0 4,4 4,4 0,0 0)),((6 0,10 0,10 4,6 4,6 0)))")) {
 			Geometry input = reader.read(wkt);
 			var domain = PolygonDiagram.of(input, BuildOptions.DEFAULT.withValidation(ValidationLevel.FULL));
@@ -32,8 +31,8 @@ class PolygonDiagramTest {
 			assertEquals(diagram.cells().size(), domain.interiorCells().size() + domain.exteriorCells().size());
 			assertTrue(domain.interiorCells().stream().noneMatch(Cell::isUnbounded));
 			for (Edge e : diagram.bisectors()) {
-				boolean expected = e.isBounded() && input.contains(input.getFactory().createPoint(
-						e.pointAt((e.curve().min() + e.curve().max()) / 2).coordinate()));
+				boolean expected = e.isBounded()
+						&& input.contains(input.getFactory().createPoint(e.pointAt((e.curve().min() + e.curve().max()) / 2).coordinate()));
 				assertEquals(expected, domain.interiorBisectors().contains(e), e.curve()::toString);
 				assertEquals(expected, domain.isInterior(e.leftCell().orElseThrow()));
 				assertEquals(expected, domain.isInterior(e.rightCell().orElseThrow()));

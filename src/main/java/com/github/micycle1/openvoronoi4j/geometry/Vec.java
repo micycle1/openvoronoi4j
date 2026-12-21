@@ -2,7 +2,10 @@ package com.github.micycle1.openvoronoi4j.geometry;
 
 import org.locationtech.jts.geom.Coordinate;
 
-/** Finite immutable XY coordinate or vector. Both signs of zero are represented by positive zero. */
+/**
+ * Finite immutable XY coordinate or vector. Both signs of zero are represented
+ * by positive zero.
+ */
 public record Vec(double x, double y) {
 	public Vec {
 		if (!Double.isFinite(x) || !Double.isFinite(y)) {

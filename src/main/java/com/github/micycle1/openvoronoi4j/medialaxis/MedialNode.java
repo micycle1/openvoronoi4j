@@ -6,9 +6,9 @@ import com.github.micycle1.openvoronoi4j.geometry.Vec;
 import com.github.micycle1.openvoronoi4j.topology.Vertex;
 
 /**
- * End of a maximal medial branch. A junction can have more than three
- * incident branches, for example at the centre of a square. Degree counts
- * only medial branches, so it can differ from {@link Vertex#degree()}.
+ * End of a maximal medial branch. A junction can have more than three incident
+ * branches, for example at the centre of a square. Degree counts only medial
+ * branches, so it can differ from {@link Vertex#degree()}.
  */
 public final class MedialNode {
 	private final Vertex vertex;
@@ -24,7 +24,10 @@ public final class MedialNode {
 		degree += branch.isClosed() ? 2 : 1;
 	}
 
-	/** Original diagram vertex. Separate polygon interiors can touch at the same vertex. */
+	/**
+	 * Original diagram vertex. Separate polygon interiors can touch at the same
+	 * vertex.
+	 */
 	public Vertex vertex() {
 		return vertex;
 	}
@@ -69,7 +72,9 @@ public final class MedialNode {
 		return degree >= 3;
 	}
 
-	/** Incident branches. A loop occurs once even though it contributes two ends. */
+	/**
+	 * Incident branches. A loop occurs once even though it contributes two ends.
+	 */
 	public List<MedialBranch> branches() {
 		return Collections.unmodifiableList(branches);
 	}

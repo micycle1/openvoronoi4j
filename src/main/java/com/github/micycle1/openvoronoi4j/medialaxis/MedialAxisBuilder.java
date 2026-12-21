@@ -5,7 +5,10 @@ import java.util.*;
 import com.github.micycle1.openvoronoi4j.VoronoiConstructionException;
 import com.github.micycle1.openvoronoi4j.topology.*;
 
-/** Contracts degree-two paths, then finds bridges in the resulting undirected multigraph. */
+/**
+ * Contracts degree-two paths, then finds bridges in the resulting undirected
+ * multigraph.
+ */
 final class MedialAxisBuilder {
 	private final Map<Vertex, List<HalfEdge>> outgoing = new LinkedHashMap<>();
 	private final Map<Vertex, MedialNode> stops = new HashMap<>();
@@ -173,9 +176,10 @@ final class MedialAxisBuilder {
 			}
 			Vertex peak = null;
 			if (!peaks.isEmpty()) {
-				peak = links.isEmpty() ? root.vertex() : links.stream().flatMap(b -> b.path().stream())
-						.flatMap(h -> java.util.stream.Stream.of(h.source().orElseThrow(), h.target().orElseThrow()))
-						.filter(peaks::contains).findFirst().orElseThrow();
+				peak = links.isEmpty() ? root.vertex()
+						: links.stream().flatMap(b -> b.path().stream())
+								.flatMap(h -> java.util.stream.Stream.of(h.source().orElseThrow(), h.target().orElseThrow())).filter(peaks::contains)
+								.findFirst().orElseThrow();
 			}
 			components.add(new MedialComponent(members, links, peak));
 		}

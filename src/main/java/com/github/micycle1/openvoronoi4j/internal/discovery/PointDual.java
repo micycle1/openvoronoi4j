@@ -6,7 +6,9 @@ import org.locationtech.jts.geom.Triangle;
 
 import com.github.micycle1.openvoronoi4j.geometry.Vec;
 
-/** Dual of the real triangles, with one shared endpoint object per empty circle. */
+/**
+ * Dual of the real triangles, with one shared endpoint object per empty circle.
+ */
 public final class PointDual {
 	@FunctionalInterface
 	public interface Sink {

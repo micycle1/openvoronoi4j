@@ -12,9 +12,9 @@ import com.github.micycle1.openvoronoi4j.site.SegmentSite;
 import com.github.micycle1.openvoronoi4j.topology.*;
 
 /**
- * Peels the trees hanging off protected vertices. A path becomes eligible
- * only after every outward path was removed. No competing removals can
- * approach a path from both ends, so a FIFO queue suffices even for ties.
+ * Peels the trees hanging off protected vertices. A path becomes eligible only
+ * after every outward path was removed. No competing removals can approach a
+ * path from both ends, so a FIFO queue suffices even for ties.
  */
 final class AxisPruner {
 	private static final class End {
@@ -138,8 +138,7 @@ final class AxisPruner {
 		double tipRadius = path.get(0).source().orElseThrow().clearance();
 		double attachmentRadius = path.get(path.size() - 1).target().orElseThrow().clearance();
 		double local = Math.max(0, length + (tipRadius - attachmentRadius));
-		return new BranchMetrics(path, length, min, max, angle,
-				length + tip.inheritedLength, local + tip.inheritedErosion);
+		return new BranchMetrics(path, length, min, max, angle, length + tip.inheritedLength, local + tip.inheritedErosion);
 	}
 
 	// Use the two incident features only. At a junction Vertex.contacts()

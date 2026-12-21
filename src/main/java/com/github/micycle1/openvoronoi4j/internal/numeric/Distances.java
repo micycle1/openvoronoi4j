@@ -98,8 +98,8 @@ public final class Distances {
 		return Exact.signum(new Exact.Poly() {
 			@Override
 			public <V> V eval(Exact.Arith<V> m) {
-				return m.cross(Squared.diff(m, a.b().x(), a.a().x()), Squared.diff(m, a.b().y(), a.a().y()),
-						Squared.diff(m, b.b().x(), b.a().x()), Squared.diff(m, b.b().y(), b.a().y()));
+				return m.cross(Squared.diff(m, a.b().x(), a.a().x()), Squared.diff(m, a.b().y(), a.a().y()), Squared.diff(m, b.b().x(), b.a().x()),
+						Squared.diff(m, b.b().y(), b.a().y()));
 			}
 		}) == 0;
 	}
@@ -117,7 +117,8 @@ public final class Distances {
 			boolean start = end.equals(line.a());
 			return new Projection(end, nearest.distance(), start ? 0 : 1, start ? ContactType.START : ContactType.END);
 		}
-		// Use the input coordinates, since a rounded foot may coincide with an endpoint.
+		// Use the input coordinates, since a rounded foot may coincide with an
+		// endpoint.
 		var dot = Squared.dot(p, line.a(), line.b()).eval(Exact.BIG);
 		var norm2 = Squared.length(line.a(), line.b()).eval(Exact.BIG);
 		double t = dot.divide(norm2, MathContext.DECIMAL128).doubleValue();

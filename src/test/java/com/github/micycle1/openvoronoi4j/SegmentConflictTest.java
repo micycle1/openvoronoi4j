@@ -93,8 +93,8 @@ class SegmentConflictTest {
 	void pointPrefixesMatchExhaustiveTopology() {
 		// Start with parallel strips, then open a fan, create multiway
 		// vertices and finally cut through the interior of the diagram.
-		var points = new ArrayList<>(List.of(new double[] { -1, 0 }, new double[] { 1, 0 }, new double[] { 0, 0 },
-				new double[] { .5, 0 }, new double[] { 0, 1 }, new double[] { 1, 1 }, new double[] { -1, 1 }));
+		var points = new ArrayList<>(List.of(new double[] { -1, 0 }, new double[] { 1, 0 }, new double[] { 0, 0 }, new double[] { .5, 0 },
+				new double[] { 0, 1 }, new double[] { 1, 1 }, new double[] { -1, 1 }));
 		points.addAll(StressTest.random(701, 0, 18).points());
 		for (boolean bounded : List.of(false, true)) {
 			var b = VoronoiDiagram.builder();
@@ -173,8 +173,7 @@ class SegmentConflictTest {
 		var expected = b.build();
 		var frame = new Frontier(expected.sites(), null, ConstructionStrategy.INCREMENTAL, 2, null);
 		var graph = new TestTopology(frame);
-		var original = graph.edges.stream().map(graph::geometry)
-				.filter(e -> frame.world(e.curve().origin()).equals(new Vec(0, 0))).findFirst().orElseThrow();
+		var original = graph.edges.stream().map(graph::geometry).filter(e -> frame.world(e.curve().origin()).equals(new Vec(0, 0))).findFirst().orElseThrow();
 		graph.insertNext();
 		compareGraph(expected, graph.edges, graph.cells, graph.vertices);
 		var pieces = graph.edges.stream().map(graph::geometry).toList();

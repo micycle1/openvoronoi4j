@@ -58,8 +58,8 @@ class PublicApiTest {
 
 	@Test
 	void optionCopiesKeepIndependentSettings() {
-		var settings = BuildOptions.DEFAULT.withStrategy(ConstructionStrategy.EXHAUSTIVE)
-				.withMaxFallbackSites(0).withValidation(ValidationLevel.FULL).withMaxWindowExpansions(10);
+		var settings = BuildOptions.DEFAULT.withStrategy(ConstructionStrategy.EXHAUSTIVE).withMaxFallbackSites(0).withValidation(ValidationLevel.FULL)
+				.withMaxWindowExpansions(10);
 		assertEquals(new BuildOptions(10, 0, ValidationLevel.FULL, ConstructionStrategy.EXHAUSTIVE), settings);
 		assertThrows(IllegalArgumentException.class, () -> settings.withMaxWindowExpansions(-1));
 	}

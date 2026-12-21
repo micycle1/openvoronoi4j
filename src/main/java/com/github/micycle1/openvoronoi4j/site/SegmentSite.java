@@ -29,7 +29,10 @@ public record SegmentSite(SiteId id, Vec a, Vec b) implements Site {
 		return a.distance(b);
 	}
 
-	/** A JTS copy in the input direction. Changes to the copy leave the site unchanged. */
+	/**
+	 * A JTS copy in the input direction. Changes to the copy leave the site
+	 * unchanged.
+	 */
 	public LineSegment asLineSegment() {
 		return new LineSegment(start(), end());
 	}

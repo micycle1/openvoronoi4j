@@ -39,8 +39,8 @@ public final class PointInsertionBenchmark {
 					samples.add(System.nanoTime() - before);
 				} while (System.nanoTime() - start < 2_500_000_000L);
 				Collections.sort(samples);
-				System.out.printf(Locale.ROOT, "%s %s: %.2f ms median (%d builds, %d edges)%n", mixed ? "mixed" : "points",
-						bounded ? "bounded" : "unbounded", samples.get(samples.size() / 2) / 1e6, samples.size(), result.edges().size());
+				System.out.printf(Locale.ROOT, "%s %s: %.2f ms median (%d builds, %d edges)%n", mixed ? "mixed" : "points", bounded ? "bounded" : "unbounded",
+						samples.get(samples.size() / 2) / 1e6, samples.size(), result.edges().size());
 			}
 		}
 	}

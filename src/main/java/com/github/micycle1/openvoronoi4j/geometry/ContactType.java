@@ -4,10 +4,16 @@ package com.github.micycle1.openvoronoi4j.geometry;
 public enum ContactType {
 	/** An explicit point site. */
 	POINT,
-	/** First endpoint of a directed segment, including a perpendicular hit at the start. */
+	/**
+	 * First endpoint of a directed segment, including a perpendicular hit at the
+	 * start.
+	 */
 	START,
 	/** Strictly between the endpoints. */
 	INTERIOR,
-	/** Last endpoint of a directed segment, including a perpendicular hit at the end. */
+	/**
+	 * Last endpoint of a directed segment, including a perpendicular hit at the
+	 * end.
+	 */
 	END
 }

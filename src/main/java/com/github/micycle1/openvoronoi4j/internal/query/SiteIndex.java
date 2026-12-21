@@ -19,8 +19,7 @@ public final class SiteIndex {
 		}
 		byOwner.replaceAll((key, value) -> List.copyOf(value));
 		for (Cell cell : cells) {
-			cell.owners().stream().flatMap(s -> s.tag().stream()).distinct()
-					.forEach(tag -> byTag.computeIfAbsent(tag, k -> new ArrayList<>()).add(cell));
+			cell.owners().stream().flatMap(s -> s.tag().stream()).distinct().forEach(tag -> byTag.computeIfAbsent(tag, k -> new ArrayList<>()).add(cell));
 		}
 		byTag.replaceAll((key, value) -> List.copyOf(value));
 	}

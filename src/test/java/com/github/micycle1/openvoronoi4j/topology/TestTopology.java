@@ -19,8 +19,19 @@ public final class TestTopology {
 		vertices = graph.vertices;
 	}
 
-	public void insertNext() { graph.insertNext(); }
-	public int finish(int limit) { return graph.finish(limit); }
-	public Frontier.Piece geometry(Edge e) { return graph.geometry(e); }
-	public Collection<HalfEdge> incident(Key key) { return graph.incident(key); }
+	public void insertNext() {
+		graph.insertNext();
+	}
+
+	public int finish(int limit) {
+		return graph.finish(limit);
+	}
+
+	public Frontier.Piece geometry(Edge e) {
+		return graph.geometry(e);
+	}
+
+	public Collection<HalfEdge> incident(Key key) {
+		return graph.incident(key);
+	}
 }

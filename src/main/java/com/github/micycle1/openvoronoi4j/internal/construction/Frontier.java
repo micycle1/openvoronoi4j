@@ -1,6 +1,5 @@
 package com.github.micycle1.openvoronoi4j.internal.construction;
 
-
 import static com.github.micycle1.openvoronoi4j.internal.numeric.Intervals.mid;
 import static com.github.micycle1.openvoronoi4j.internal.numeric.Vectors.*;
 import static com.github.micycle1.openvoronoi4j.topology.Edge.Role.*;
@@ -254,8 +253,8 @@ public final class Frontier {
 		Vec closest = null;
 		for (var e : points.entrySet()) {
 			double d = p.distance(e.getKey());
-			if (closest == null || (Math.abs(d - best) <= 4 * Math.ulp(best)
-					? dot(sub(p, mul(add(e.getKey(), closest), .5)), sub(e.getKey(), closest)) > 0 : d < best)) {
+			if (closest == null
+					|| (Math.abs(d - best) <= 4 * Math.ulp(best) ? dot(sub(p, mul(add(e.getKey(), closest), .5)), sub(e.getKey(), closest)) > 0 : d < best)) {
 				closest = e.getKey();
 				best = d;
 				result = new Label(e.getValue(), Cell.Side.POINT);

@@ -29,12 +29,17 @@ public record BuildOptions(int maxWindowExpansions, int maxFallbackSites, Valida
 		return new BuildOptions(maxWindowExpansions, maxFallbackSites, level, strategy);
 	}
 
-	/** Copies these settings with a different limit on construction window growth. */
+	/**
+	 * Copies these settings with a different limit on construction window growth.
+	 */
 	public BuildOptions withMaxWindowExpansions(int limit) {
 		return new BuildOptions(limit, maxFallbackSites, validation, strategy);
 	}
 
-	/** Default incremental build with 512 expansions, fallback up to 256 sites and no validation. */
+	/**
+	 * Default incremental build with 512 expansions, fallback up to 256 sites and
+	 * no validation.
+	 */
 	public static final BuildOptions DEFAULT = new BuildOptions(512, 256, ValidationLevel.NONE);
 
 	public BuildOptions {

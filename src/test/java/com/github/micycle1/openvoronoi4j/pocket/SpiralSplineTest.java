@@ -46,8 +46,7 @@ class SpiralSplineTest {
 		// (-1,1) and (1,-1), so the central chord midpoint is exact.
 		for (int i = 0; i <= 4400; i++) {
 			double t = i * 0.01 - 20;
-			double shift = Math.pow(Math.max(0, 6 - Math.abs(t)), 3) / 216
-					- Math.pow(Math.max(0, 6 - Math.abs(t - 4)), 3) / 216;
+			double shift = Math.pow(Math.max(0, 6 - Math.abs(t)), 3) / 216 - Math.pow(Math.max(0, 6 - Math.abs(t - 4)), 3) / 216;
 			double x = Math.min(t, 0) + Math.max(0, t - 4) - shift;
 			double y = Math.max(0, Math.min(t, 4)) + shift;
 			assertTrue(line.distance(factory.createPoint(new Coordinate(x, y))) <= tolerance);

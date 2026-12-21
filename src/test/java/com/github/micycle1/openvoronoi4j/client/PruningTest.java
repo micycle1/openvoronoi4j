@@ -56,8 +56,8 @@ class PruningTest {
 		}
 		assertEquals(5, original.prune(Pruning.contactAngle(Math.PI / 2)).edges().size());
 		assertEquals(5, original.prune(Pruning.length(tips.get(0).length())).edges().size());
-		for (var rule : List.of(Pruning.length(3), Pruning.erosionThickness(1), Pruning.relativeLength(1.5),
-				Pruning.relativeErosionThickness(.5), Pruning.contactAngle(Math.PI))) {
+		for (var rule : List.of(Pruning.length(3), Pruning.erosionThickness(1), Pruning.relativeLength(1.5), Pruning.relativeErosionThickness(.5),
+				Pruning.contactAngle(Math.PI))) {
 			var trimmed = original.prune(rule);
 			assertEquals(1, trimmed.edges().size());
 			assertEquals(6, trimmed.length(), 1e-12);
@@ -122,11 +122,10 @@ class PruningTest {
 		assertEquals(4, trimmed.leaves().size());
 		assertFalse(trimmed.leaves().stream().anyMatch(n -> n.position().y() > 5));
 		checkCoverage(shape, trimmed);
-		for (var transform : List.of(AffineTransformation.scaleInstance(8, 8),
-				AffineTransformation.rotationInstance(Math.PI / 2), AffineTransformation.translationInstance(31, -12))) {
+		for (var transform : List.of(AffineTransformation.scaleInstance(8, 8), AffineTransformation.rotationInstance(Math.PI / 2),
+				AffineTransformation.translationInstance(31, -12))) {
 			var copy = PolygonDiagram.of(transform.transform(shape)).medialAxis();
-			for (var rule : List.of(Pruning.relativeLength(1.1), Pruning.relativeErosionThickness(.1),
-					Pruning.contactAngle(Math.toRadians(15)))) {
+			for (var rule : List.of(Pruning.relativeLength(1.1), Pruning.relativeErosionThickness(.1), Pruning.contactAngle(Math.toRadians(15)))) {
 				assertEquals(base.prune(rule).leaves().size(), copy.prune(rule).leaves().size());
 			}
 		}
@@ -152,8 +151,7 @@ class PruningTest {
 					if (p.distance(a) == 0 || p.distance(b) == 0) {
 						continue;
 					}
-					double angle = Math.abs(Math.atan2(a.y() - p.y(), a.x() - p.x())
-							- Math.atan2(b.y() - p.y(), b.x() - p.x()));
+					double angle = Math.abs(Math.atan2(a.y() - p.y(), a.x() - p.x()) - Math.atan2(b.y() - p.y(), b.x() - p.x()));
 					sampled = Math.max(sampled, Math.min(angle, 2 * Math.PI - angle));
 				}
 			}
@@ -176,8 +174,7 @@ class PruningTest {
 
 	@Test
 	void cyclesAndConnectingBridgesSurviveEvenUnconditionalPruning() throws Exception {
-		for (String wkt : List.of(FRAME,
-				"POLYGON ((0 0,20 0,20 12,0 12,0 0),(3 4,6 4,6 7,3 7,3 4),(12 4,16 4,16 8,12 8,12 4))",
+		for (String wkt : List.of(FRAME, "POLYGON ((0 0,20 0,20 12,0 12,0 0),(3 4,6 4,6 7,3 7,3 4),(12 4,16 4,16 8,12 8,12 4))",
 				"POLYGON ((0 0,20 0,20 20,0 20,0 0),(5 5,15 5,15 15,10 12,5 15,5 5))")) {
 			var shape = (Polygon) read(wkt);
 			var full = PolygonDiagram.of(shape).medialAxis();
@@ -213,8 +210,7 @@ class PruningTest {
 
 	@Test
 	void increasingThresholdsNeverRestoreBranches() throws Exception {
-		for (String wkt : List.of(RECT, DUMBBELL, TOOTH, FRAME,
-				"POLYGON ((0 3,3 2,4 0,5 2,8 3,5 4,4 7,3 4,0 3))")) {
+		for (String wkt : List.of(RECT, DUMBBELL, TOOTH, FRAME, "POLYGON ((0 3,3 2,4 0,5 2,8 3,5 4,4 7,3 4,0 3))")) {
 			var shape = read(wkt);
 			var full = PolygonDiagram.of(shape).medialAxis();
 			List<Edge> last = full.edges();

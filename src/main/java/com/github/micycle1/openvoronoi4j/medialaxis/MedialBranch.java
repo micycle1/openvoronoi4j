@@ -12,9 +12,9 @@ import com.github.micycle1.openvoronoi4j.topology.Vertex;
 
 /**
  * A maximal path through vertices of medial degree two. The nearest boundary
- * features can change along the path, so one branch can contain both linear
- * and parabolic pieces. The path has a traversal direction, independent of
- * whether the clearance increases or decreases.
+ * features can change along the path, so one branch can contain both linear and
+ * parabolic pieces. The path has a traversal direction, independent of whether
+ * the clearance increases or decreases.
  */
 public final class MedialBranch {
 	private final MedialNode start, end;
@@ -66,8 +66,8 @@ public final class MedialBranch {
 
 	/**
 	 * Ordered analytic pieces from start to end. Use {@link HalfEdge#isForward()}
-	 * to determine parameter direction. Follow this list, since a half-edge's
-	 * next link follows the original cell boundary.
+	 * to determine parameter direction. Follow this list, since a half-edge's next
+	 * link follows the original cell boundary.
 	 */
 	public List<HalfEdge> path() {
 		return path;
@@ -88,16 +88,19 @@ public final class MedialBranch {
 		return peak.clearance();
 	}
 
-	/** A largest disk along this branch. Equal maxima favour the first vertex in path order. */
+	/**
+	 * A largest disk along this branch. Equal maxima favour the first vertex in
+	 * path order.
+	 */
 	public InscribedDisk largestDisk() {
 		return InscribedDisk.at(peak);
 	}
 
 	/**
-	 * Disk at a position on a particular analytic piece of this branch.
-	 * The parameter uses the underlying curve's axis even on reversed pieces.
+	 * Disk at a position on a particular analytic piece of this branch. The
+	 * parameter uses the underlying curve's axis even on reversed pieces.
 	 *
-	 * @param piece zero-based index into {@link #path()}
+	 * @param piece     zero-based index into {@link #path()}
 	 * @param parameter finite curve parameter within that piece
 	 * @see Edge#pointAt(double)
 	 */
@@ -106,7 +109,10 @@ public final class MedialBranch {
 		return new InscribedDisk(edge.pointAt(parameter), edge.clearance(parameter), edge.contacts(parameter));
 	}
 
-	/** True when at least one end is a leaf. Pruning can expose a leaf of positive radius. */
+	/**
+	 * True when at least one end is a leaf. Pruning can expose a leaf of positive
+	 * radius.
+	 */
 	public boolean isTerminal() {
 		return start.isLeaf() || end.isLeaf();
 	}
@@ -116,7 +122,10 @@ public final class MedialBranch {
 		return bridge;
 	}
 
-	/** True when this branch belongs to any cycle, including one through several junctions. */
+	/**
+	 * True when this branch belongs to any cycle, including one through several
+	 * junctions.
+	 */
 	public boolean isOnCycle() {
 		return !bridge;
 	}
@@ -126,7 +135,10 @@ public final class MedialBranch {
 		return start == end;
 	}
 
-	/** Samples in path order with a positive finite chord error tolerance in input units. */
+	/**
+	 * Samples in path order with a positive finite chord error tolerance in input
+	 * units.
+	 */
 	public LineString toLineString(GeometryFactory factory, double tolerance) {
 		return factory.createLineString(PathSampler.coordinates(path, tolerance));
 	}

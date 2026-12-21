@@ -8,19 +8,19 @@ import com.github.micycle1.openvoronoi4j.topology.*;
 
 /**
  * A sequence of maximal inscribed disks for each connected pocket. Use this
- * when you need individual circles, boundary contacts or common tangents.
- * For one continuous polyline per simple polygon see {@link SpiralToolPath}.
+ * when you need individual circles, boundary contacts or common tangents. For
+ * one continuous polyline per simple polygon see {@link SpiralToolPath}.
  *
  * <pre>{@code
  * var plan = MedialAxisPocket.of(domain.medialAxis(), 0.5);
  * for (var component : plan.components()) {
- *     var seed = component.seed();
- *     for (var step : component.steps()) {
- *         if (step.restart()) {
- *             // Resume at step.from() after the previous branch ended.
- *         }
- *         System.out.println(step.to().center());
- *     }
+ * 	var seed = component.seed();
+ * 	for (var step : component.steps()) {
+ * 		if (step.restart()) {
+ * 			// Resume at step.from() after the previous branch ended.
+ * 		}
+ * 		System.out.println(step.to().center());
+ * 	}
  * }
  * }</pre>
  *
@@ -33,14 +33,15 @@ public record MedialAxisPocket(List<Component> components) {
 
 	/**
 	 * Walks each component depth first from its largest disk. Every retained
-	 * analytic piece is visited once, including cycles around islands. Ends a
-	 * step at every piece boundary and subdivides longer moves by cut width.
-	 * A pruned axis visits only the retained parts of the pocket.
+	 * analytic piece is visited once, including cycles around islands. Ends a step
+	 * at every piece boundary and subdivides longer moves by cut width. A pruned
+	 * axis visits only the retained parts of the pocket.
 	 *
-	 * @param axis full or pruned medial axis
+	 * @param axis     full or pruned medial axis
 	 * @param stepOver maximum cut width in input units, excluding the seed
-	 * @throws IllegalArgumentException for a nonpositive or nonfinite width,
-	 *         a step too small to resolve or more than a million steps per component
+	 * @throws IllegalArgumentException for a nonpositive or nonfinite width, a step
+	 *                                  too small to resolve or more than a million
+	 *                                  steps per component
 	 */
 	public static MedialAxisPocket of(MedialAxis axis, double stepOver) {
 		AxisWalk.checkStep(stepOver);
@@ -48,9 +49,10 @@ public record MedialAxisPocket(List<Component> components) {
 	}
 
 	/**
-	 * The seed is the initial disk, before any advances. A fully pruned
-	 * component has a seed and no steps.
-	 * @param seed largest retained disk
+	 * The seed is the initial disk, before any advances. A fully pruned component
+	 * has a seed and no steps.
+	 * 
+	 * @param seed  largest retained disk
 	 * @param steps advances in traversal order
 	 */
 	public record Component(InscribedDisk seed, List<Step> steps) {
@@ -61,15 +63,15 @@ public record MedialAxisPocket(List<Component> components) {
 	}
 
 	/**
-	 * An advance along one medial edge. At a convex corner the last disk
-	 * has radius zero. The tangents describe the two disks geometrically.
-	 * Check them against the outline before using them as motion segments,
-	 * especially on a curved bisector.
+	 * An advance along one medial edge. At a convex corner the last disk has radius
+	 * zero. The tangents describe the two disks geometrically. Check them against
+	 * the outline before using them as motion segments, especially on a curved
+	 * bisector.
 	 *
-	 * @param from disk to advance from
-	 * @param to next disk
-	 * @param restart true when the preceding advance ended elsewhere, so
-	 *        the caller must first reposition to {@code from}
+	 * @param from    disk to advance from
+	 * @param to      next disk
+	 * @param restart true when the preceding advance ended elsewhere, so the caller
+	 *                must first reposition to {@code from}
 	 */
 	public record Step(InscribedDisk from, InscribedDisk to, boolean restart) {
 		/** Distance between centres plus the signed change in radius. */
@@ -78,9 +80,8 @@ public record MedialAxisPocket(List<Component> components) {
 		}
 
 		/**
-		 * External common tangents in left then right order relative to the
-		 * advance. Returns an empty list if rounding or containment leaves
-		 * no distinct pair.
+		 * External common tangents in left then right order relative to the advance.
+		 * Returns an empty list if rounding or containment leaves no distinct pair.
 		 */
 		public List<Tangent> tangents() {
 			Vec a = from.center(), b = to.center();
@@ -91,8 +92,7 @@ public record MedialAxisPocket(List<Component> components) {
 			}
 			double sin = Math.sqrt((1 - cos) * (1 + cos));
 			double x = (b.x() - a.x()) / d, y = (b.y() - a.y()) / d;
-			return List.of(tangent(x * cos - y * sin, y * cos + x * sin),
-					tangent(x * cos + y * sin, y * cos - x * sin));
+			return List.of(tangent(x * cos - y * sin, y * cos + x * sin), tangent(x * cos + y * sin, y * cos - x * sin));
 		}
 
 		private Tangent tangent(double x, double y) {
@@ -106,10 +106,12 @@ public record MedialAxisPocket(List<Component> components) {
 
 	/**
 	 * One common tangent segment.
+	 * 
 	 * @param start contact on the old disk
-	 * @param end contact on the new disk
+	 * @param end   contact on the new disk
 	 */
-	public record Tangent(Vec start, Vec end) {}
+	public record Tangent(Vec start, Vec end) {
+	}
 
 	private static Component walk(MedialComponent component, double limit) {
 		var steps = new ArrayList<Step>();

@@ -6,7 +6,10 @@ import com.github.micycle1.openvoronoi4j.geometry.ContactType;
 import com.github.micycle1.openvoronoi4j.geometry.Projection;
 import com.github.micycle1.openvoronoi4j.geometry.Vec;
 
-/** A point added to the diagram. Segment endpoints are represented by {@link Feature.Point}. */
+/**
+ * A point added to the diagram. Segment endpoints are represented by
+ * {@link Feature.Point}.
+ */
 public record PointSite(SiteId id, Vec point) implements Site {
 	public Coordinate position() {
 		return point.coordinate();

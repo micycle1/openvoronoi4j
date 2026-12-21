@@ -7,7 +7,9 @@ import java.util.*;
 import com.github.micycle1.openvoronoi4j.VoronoiConstructionException;
 import com.github.micycle1.openvoronoi4j.geometry.Vec;
 
-/** One direction of an edge, with its incident cell on the left when present. */
+/**
+ * One direction of an edge, with its incident cell on the left when present.
+ */
 public final class HalfEdge {
 	private final Edge edge;
 	private final Vertex source;

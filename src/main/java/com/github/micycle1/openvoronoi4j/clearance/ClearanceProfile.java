@@ -12,25 +12,30 @@ import com.github.micycle1.openvoronoi4j.site.SegmentSite;
 import com.github.micycle1.openvoronoi4j.topology.Edge;
 
 /**
- * Describes how far a point on an edge lies from the closest input site.
- * For example, the bisector of (0, 0) and (4, 0) is the line x = 2.
- * Its minimum clearance is 2 at (2, 0). Moving up or down the line
- * increases the clearance without limit unless the diagram is clipped.
+ * Describes how far a point on an edge lies from the closest input site. For
+ * example, the bisector of (0, 0) and (4, 0) is the line x = 2. Its minimum
+ * clearance is 2 at (2, 0). Moving up or down the line increases the clearance
+ * without limit unless the diagram is clipped.
  *
- * <p>Use {@link Edge#clearance()} to get the profile. Both
- * {@link #minimum()} and {@link #maximum()} return distances in input units.
+ * <p>
+ * Use {@link Edge#clearance()} to get the profile. Both {@link #minimum()} and
+ * {@link #maximum()} return distances in input units.
  */
 public final class ClearanceProfile {
 	// On an analytic edge clearance has one of three forms:
 	// hypot(t - center, height), height + k*t^2, or |slope*t + intercept|.
-	private enum Form { POINT, PARABOLA, LINE }
+	private enum Form {
+		POINT, PARABOLA, LINE
+	}
 
 	private final Edge edge;
 	private final Curve curve;
 	private final Form form;
 	private final double center, height, coefficient;
 
-	/** Obtain a profile for a published edge, normally via {@link Edge#clearance()}. */
+	/**
+	 * Obtain a profile for a published edge, normally via {@link Edge#clearance()}.
+	 */
 	public ClearanceProfile(Edge edge) {
 		this.edge = edge;
 		curve = edge.curve();
@@ -61,14 +66,15 @@ public final class ClearanceProfile {
 		}
 	}
 
-	// The published bisector axis can differ from a parallel wall by a rounding unit.
+	// The published bisector axis can differ from a parallel wall by a rounding
+	// unit.
 	private static boolean parallelWalls(Edge edge, SegmentSite first) {
-		return edge.isBisector() && edge.secondFeature().orElseThrow() instanceof Feature.Segment other
-				&& Distances.parallel(first, other.site());
+		return edge.isBisector() && edge.secondFeature().orElseThrow() instanceof Feature.Segment other && Distances.parallel(first, other.site());
 	}
 
 	/**
 	 * Evaluates the distance at a curve parameter, in input units.
+	 * 
 	 * @throws IllegalArgumentException for a nonfinite or out-of-range parameter
 	 */
 	public double at(double t) {
@@ -87,22 +93,31 @@ public final class ClearanceProfile {
 		};
 	}
 
-	/** True for a generator or an edge at a fixed distance from a parallel segment. */
+	/**
+	 * True for a generator or an edge at a fixed distance from a parallel segment.
+	 */
 	public boolean isConstant() {
 		return coefficient == 0;
 	}
 
-	/** True if clearance never reverses direction on this edge. Includes constant profiles. */
+	/**
+	 * True if clearance never reverses direction on this edge. Includes constant
+	 * profiles.
+	 */
 	public boolean isMonotonic() {
 		return isConstant() || center <= curve.min() || center >= curve.max();
 	}
 
-	/** Smallest clearance, accounting for a possible minimum between the endpoints. */
+	/**
+	 * Smallest clearance, accounting for a possible minimum between the endpoints.
+	 */
 	public double minimum() {
 		return at(Math.min(curve.max(), Math.max(curve.min(), center)));
 	}
 
-	/** Largest clearance, or positive infinity if the distance grows without bound. */
+	/**
+	 * Largest clearance, or positive infinity if the distance grows without bound.
+	 */
 	public double maximum() {
 		if (isConstant()) {
 			return minimum();
@@ -111,8 +126,8 @@ public final class ClearanceProfile {
 	}
 
 	/**
-	 * Isolated extrema in parameter order. Includes finite endpoints and
-	 * any interior minimum. Constant profiles have no isolated extrema.
+	 * Isolated extrema in parameter order. Includes finite endpoints and any
+	 * interior minimum. Constant profiles have no isolated extrema.
 	 */
 	public List<ClearanceExtremum> extrema() {
 		if (isConstant()) {
@@ -136,18 +151,19 @@ public final class ClearanceProfile {
 	}
 
 	/**
-	 * Finds every position at the requested distance from the sites.
-	 * For two points four units apart, their full bisector has no hits
-	 * below radius 2, one at 2 and two above 2. Between parallel walls
-	 * four units apart, radius 2 gives a whole interval instead.
+	 * Finds every position at the requested distance from the sites. For two points
+	 * four units apart, their full bisector has no hits below radius 2, one at 2
+	 * and two above 2. Between parallel walls four units apart, radius 2 gives a
+	 * whole interval instead.
 	 *
 	 * <pre>{@code
 	 * if (edge.clearance().intersect(3) instanceof ClearanceIntersection.Points hits) {
-	 *     for (double t : hits.parameters()) {
-	 *         Vec position = edge.pointAt(t);
-	 *     }
+	 * 	for (double t : hits.parameters()) {
+	 * 		Vec position = edge.pointAt(t);
+	 * 	}
 	 * }
 	 * }</pre>
+	 * 
 	 * @throws IllegalArgumentException if radius is negative or nonfinite
 	 */
 	public ClearanceIntersection intersect(double radius) {

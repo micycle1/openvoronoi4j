@@ -83,8 +83,7 @@ class UpstreamScenarioTest {
 				var disk = axis.largestDisk().orElseThrow();
 				assertEquals(input.getBoundary().distance(GF.createPoint(disk.center().coordinate())), disk.radius(), 1e-10, label);
 				assertEquals(MaximumInscribedCircle.getRadiusLine(input, 1e-4).getLength(), disk.radius(), 2e-4, label);
-				for (var graph : List.of(axis, axis.prune(Pruning.relativeErosionThickness(.3)),
-						axis.prune(Pruning.contactAngle(Math.toRadians(65))))) {
+				for (var graph : List.of(axis, axis.prune(Pruning.relativeErosionThickness(.3)), axis.prune(Pruning.contactAngle(Math.toRadians(65))))) {
 					assertEquals(axis.largestDisk(), graph.largestDisk(), label);
 					assertEquals(1, graph.components().size(), label);
 					assertEquals(0, graph.components().get(0).cycleRank(), label);
@@ -114,8 +113,7 @@ class UpstreamScenarioTest {
 					RobustnessTest.probe(VoronoiDiagram.builder().addBoundary(poly).clipTo(BOX).build(), r);
 				} catch (AssertionError | RuntimeException e) {
 					count++;
-					failures.append("n=").append(n).append(" seed=").append(seed).append(": ").append(e.getMessage()).append('\n').append(poly)
-							.append('\n');
+					failures.append("n=").append(n).append(" seed=").append(seed).append(": ").append(e.getMessage()).append('\n').append(poly).append('\n');
 				}
 			}
 		}
@@ -124,8 +122,8 @@ class UpstreamScenarioTest {
 
 	/**
 	 * cpptest_para_lines: two collinear diagonal segments sharing a point, in all
-	 * four orientation combinations (upstream's "-r" makes the shared point the
-	 * end of both).
+	 * four orientation combinations (upstream's "-r" makes the shared point the end
+	 * of both).
 	 */
 	@Test
 	void opposedCollinearChain() {
@@ -161,9 +159,9 @@ class UpstreamScenarioTest {
 	}
 
 	/**
-	 * Vertex clearance must match the nearest-site query everywhere, and inside
-	 * the polygon the distance to its boundary; the largest interior clearance is
-	 * the maximum inscribed circle (cpptest_medial_axis's clearance discs).
+	 * Vertex clearance must match the nearest-site query everywhere, and inside the
+	 * polygon the distance to its boundary; the largest interior clearance is the
+	 * maximum inscribed circle (cpptest_medial_axis's clearance discs).
 	 */
 	private static void checkClearance(VoronoiDiagram d, Polygon poly) {
 		double best = 0;
@@ -194,8 +192,8 @@ class UpstreamScenarioTest {
 	}
 
 	/**
-	 * Random points in a random order, untangled by reversing the path between
-	 * any two crossing edges until none cross (each reversal shortens the tour).
+	 * Random points in a random order, untangled by reversing the path between any
+	 * two crossing edges until none cross (each reversal shortens the tour).
 	 */
 	static Polygon twoOptPolygon(int n, Random r) {
 		var p = new Coordinate[n];

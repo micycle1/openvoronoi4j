@@ -117,14 +117,15 @@ class TagAndPolygonTest {
 		assertEquals(9, segments);
 		assertTrue(d.sites().stream().allMatch(s -> s.tag().equals(Optional.of("g"))));
 		assertEquals(d.cells().size(), d.cellsTagged("g").size());
-		assertThrows(IllegalArgumentException.class, () -> VoronoiDiagram.builder().addGeometry(reader.read("LINESTRING (0 0, 4 4)"))
-				.addGeometry(reader.read("LINESTRING (0 4, 4 0)")).build());
+		assertThrows(IllegalArgumentException.class,
+				() -> VoronoiDiagram.builder().addGeometry(reader.read("LINESTRING (0 0, 4 4)")).addGeometry(reader.read("LINESTRING (0 4, 4 0)")).build());
 	}
 
 	@Test
 	void boundaryLeftSideIsInterior() throws Exception {
 		var reader = new org.locationtech.jts.io.WKTReader(GF);
-		// Same polygon with hole, rings given counter-clockwise/clockwise and the reverse.
+		// Same polygon with hole, rings given counter-clockwise/clockwise and the
+		// reverse.
 		for (String wkt : List.of("POLYGON ((0 0, 6 0, 6 4, 0 4, 0 0), (2 1, 2 3, 4 3, 4 1, 2 1))",
 				"POLYGON ((0 0, 0 4, 6 4, 6 0, 0 0), (2 1, 4 1, 4 3, 2 3, 2 1))")) {
 			var polygon = (Polygon) reader.read(wkt);

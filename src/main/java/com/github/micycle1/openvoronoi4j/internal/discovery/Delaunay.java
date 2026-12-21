@@ -360,8 +360,7 @@ public final class Delaunay {
 		double permanent = (Math.abs(bc) + Math.abs(cb)) * alift + (Math.abs(ca) + Math.abs(ac)) * blift + (Math.abs(ab) + Math.abs(ba)) * clift;
 		// Shewchuk's iccerrboundA.
 		double bound = 1.1102230246251577e-15 * permanent;
-		if (Math.abs(det) > bound && safeFactor(adx) && safeFactor(ady) && safeFactor(bdx) && safeFactor(bdy)
-				&& safeFactor(cdx) && safeFactor(cdy)) {
+		if (Math.abs(det) > bound && safeFactor(adx) && safeFactor(ady) && safeFactor(bdx) && safeFactor(bdy) && safeFactor(cdx) && safeFactor(cdy)) {
 			return det > 0 ? 1 : -1;
 		}
 		return Exact.signum(new Exact.Poly() {

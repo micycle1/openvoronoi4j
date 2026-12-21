@@ -18,12 +18,13 @@ import com.github.micycle1.openvoronoi4j.topology.*;
 /**
  * Connected group of interior feature cells separated only by feature
  * transitions or by pruned branches. At the inside corner of an L the two wall
- * cells and the corner's point cell form a single region. Its outline
- * follows the original walls and medial branches. A branch with the same
- * region on both sides stays in the graph but forms no tile boundary.
+ * cells and the corner's point cell form a single region. Its outline follows
+ * the original walls and medial branches. A branch with the same region on both
+ * sides stays in the graph but forms no tile boundary.
  *
- * <p>A region can surround a hole. Use {@link #boundaries()} for all
- * rings or {@link #toPolygon(GeometryFactory, double)} for JTS export.
+ * <p>
+ * A region can surround a hole. Use {@link #boundaries()} for all rings or
+ * {@link #toPolygon(GeometryFactory, double)} for JTS export.
  */
 public final class MedialRegion {
 	private final List<Cell> cells;
@@ -121,7 +122,9 @@ public final class MedialRegion {
 		return cells;
 	}
 
-	/** Distinct input sites owning these cells, including shared endpoint owners. */
+	/**
+	 * Distinct input sites owning these cells, including shared endpoint owners.
+	 */
 	public List<Site> sites() {
 		return cells.stream().flatMap(c -> c.owners().stream()).distinct().toList();
 	}
@@ -132,14 +135,17 @@ public final class MedialRegion {
 	}
 
 	/**
-	 * Closed walks, shell first, then holes. Follow list order across a
-	 * dissolved seam. The original half-edge next links still trace cells.
+	 * Closed walks, shell first, then holes. Follow list order across a dissolved
+	 * seam. The original half-edge next links still trace cells.
 	 */
 	public List<List<HalfEdge>> boundaries() {
 		return boundaries;
 	}
 
-	/** Exports the shell and any holes with a positive finite chord tolerance in input units. */
+	/**
+	 * Exports the shell and any holes with a positive finite chord tolerance in
+	 * input units.
+	 */
 	public Polygon toPolygon(GeometryFactory factory, double tolerance) {
 		var shell = factory.createLinearRing(PathSampler.coordinates(boundary(), tolerance));
 		var holes = new LinearRing[boundaries.size() - 1];

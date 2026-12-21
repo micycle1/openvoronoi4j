@@ -10,8 +10,8 @@ import com.github.micycle1.openvoronoi4j.internal.construction.Frontier.Piece;
 import com.github.micycle1.openvoronoi4j.topology.Edge;
 
 /**
- * Sew the boundary of an edit by balancing incoming and outgoing cell labels.
- * A removed edge contributes the reverse of its original incidence. Thus an
+ * Sew the boundary of an edit by balancing incoming and outgoing cell labels. A
+ * removed edge contributes the reverse of its original incidence. Thus an
  * unchanged endpoint cancels, and the remaining incidences must close in pairs
  * for each oriented cell. The earliest endpoint wins, preserving existing
  * vertices first, then the crossings on retained curves.
@@ -149,8 +149,7 @@ final class Events {
 		for (int i = 1; i < n; i++) {
 			Vec a = starts.get(i - 1).point, b = starts.get(i).point;
 			double step = x ? b.x() - a.x() : b.y() - a.y();
-			if (step > gap && order.compare(starts.get(i - 1), ends.get(i)) < 0
-					&& order.compare(ends.get(i - 1), starts.get(i)) < 0) {
+			if (step > gap && order.compare(starts.get(i - 1), ends.get(i)) < 0 && order.compare(ends.get(i - 1), starts.get(i)) < 0) {
 				gap = step;
 				split = i;
 			}

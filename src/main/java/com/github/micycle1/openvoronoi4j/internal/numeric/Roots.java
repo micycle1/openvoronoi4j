@@ -21,8 +21,7 @@ public final class Roots {
 		}
 		double ac = 4 * a * c;
 		double disc = Math.fma(b, b, -ac);
-		if (!Double.isFinite(disc) || Math.abs(disc) < Double.MIN_NORMAL
-				|| Math.abs(disc) <= 8 * Math.ulp(Math.max(b * b, Math.abs(ac)))) {
+		if (!Double.isFinite(disc) || Math.abs(disc) < Double.MIN_NORMAL || Math.abs(disc) <= 8 * Math.ulp(Math.max(b * b, Math.abs(ac)))) {
 			solveWide(new BigDecimal(a), new BigDecimal(b), new BigDecimal(c), out);
 			return;
 		}

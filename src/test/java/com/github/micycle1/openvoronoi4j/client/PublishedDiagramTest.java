@@ -46,16 +46,14 @@ import com.github.micycle1.openvoronoi4j.validation.ValidationReport;
 class PublishedDiagramTest {
 	@Test
 	void publicSignaturesDoNotExposeInternals() {
-		for (var type : List.of(VoronoiBuilder.class, VoronoiDiagram.class, BuildOptions.class, ConstructionStrategy.class,
-				Cell.class, CellId.class, Edge.class, HalfEdge.class, Vertex.class, ClearanceProfile.class, Curve.class,
-				Feature.class, Location.class, NearestSite.class, Site.class, SiteId.class, PointSite.class, SegmentSite.class,
-				BuildDiagnostics.class, Boundary.class, BoundarySegment.class, PolygonDiagram.class, Projection.class,
-				ContactType.class, ClearanceExtremum.class, ClearanceIntersection.class,
-				MedialAxis.class, MedialBranch.class, MedialComponent.class, MedialNode.class, MedialRegion.class,
-				Pruning.class, PruningMode.class, PruningStrategy.class, BranchMetrics.class,
-				MedialAxisPocket.class, MedialAxisPocket.Component.class, MedialAxisPocket.Step.class, MedialAxisPocket.Tangent.class,
-				SpiralToolPath.class, SpiralToolPath.Component.class, SpiralToolPath.Options.class,
-				InscribedDisk.class, Vec.class, ValidationLevel.class, ValidationReport.class, VoronoiConstructionException.class)) {
+		for (var type : List.of(VoronoiBuilder.class, VoronoiDiagram.class, BuildOptions.class, ConstructionStrategy.class, Cell.class, CellId.class,
+				Edge.class, HalfEdge.class, Vertex.class, ClearanceProfile.class, Curve.class, Feature.class, Location.class, NearestSite.class, Site.class,
+				SiteId.class, PointSite.class, SegmentSite.class, BuildDiagnostics.class, Boundary.class, BoundarySegment.class, PolygonDiagram.class,
+				Projection.class, ContactType.class, ClearanceExtremum.class, ClearanceIntersection.class, MedialAxis.class, MedialBranch.class,
+				MedialComponent.class, MedialNode.class, MedialRegion.class, Pruning.class, PruningMode.class, PruningStrategy.class, BranchMetrics.class,
+				MedialAxisPocket.class, MedialAxisPocket.Component.class, MedialAxisPocket.Step.class, MedialAxisPocket.Tangent.class, SpiralToolPath.class,
+				SpiralToolPath.Component.class, SpiralToolPath.Options.class, InscribedDisk.class, Vec.class, ValidationLevel.class, ValidationReport.class,
+				VoronoiConstructionException.class)) {
 			checkSignatures(type);
 		}
 	}
@@ -80,8 +78,8 @@ class PublishedDiagramTest {
 
 	@Test
 	void graphObjectsExposeNoEditors() {
-		for (var type : List.of(Vertex.class, Edge.class, HalfEdge.class, Cell.class,
-				MedialAxis.class, MedialBranch.class, MedialComponent.class, MedialNode.class, MedialRegion.class)) {
+		for (var type : List.of(Vertex.class, Edge.class, HalfEdge.class, Cell.class, MedialAxis.class, MedialBranch.class, MedialComponent.class,
+				MedialNode.class, MedialRegion.class)) {
 			assertTrue(Modifier.isFinal(type.getModifiers()));
 			assertEquals(0, type.getConstructors().length);
 			assertEquals(0, type.getFields().length);

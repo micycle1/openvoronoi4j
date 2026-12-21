@@ -13,7 +13,9 @@ import com.github.micycle1.openvoronoi4j.site.Feature;
 import com.github.micycle1.openvoronoi4j.site.Site;
 
 /**
- * Construction bridge for the diagram facade. Mutable topology never leaves this package.
+ * Construction bridge for the diagram facade. Mutable topology never leaves
+ * this package.
+ * 
  * @hidden
  */
 public final class DiagramConstruction {
@@ -21,14 +23,12 @@ public final class DiagramConstruction {
 	}
 
 	/** @hidden */
-	public record Result(List<Edge> edges, List<Vertex> vertices, List<Cell> cells,
-			List<Feature> features, BuildDiagnostics diagnostics) {
+	public record Result(List<Edge> edges, List<Vertex> vertices, List<Cell> cells, List<Feature> features, BuildDiagnostics diagnostics) {
 	}
 
 	public static Result build(List<Site> sites, Envelope clip, BuildOptions options, List<Edge> source) {
 		if (sites.isEmpty()) {
-			return new Result(List.of(), List.of(), List.of(), List.of(),
-					new BuildDiagnostics(Optional.empty(), 0, Optional.empty()));
+			return new Result(List.of(), List.of(), List.of(), List.of(), new BuildDiagnostics(Optional.empty(), 0, Optional.empty()));
 		}
 		Frontier frontier;
 		Topology graph;
@@ -54,9 +54,7 @@ public final class DiagramConstruction {
 				strategy = ConstructionStrategy.EXHAUSTIVE;
 			}
 		}
-		var diagnostics = new BuildDiagnostics(source == null ? Optional.of(strategy) : Optional.empty(),
-				count, Optional.ofNullable(reason));
-		return new Result(List.copyOf(graph.edges), List.copyOf(graph.vertices), List.copyOf(graph.cells),
-				frontier.features(), diagnostics);
+		var diagnostics = new BuildDiagnostics(source == null ? Optional.of(strategy) : Optional.empty(), count, Optional.ofNullable(reason));
+		return new Result(List.copyOf(graph.edges), List.copyOf(graph.vertices), List.copyOf(graph.cells), frontier.features(), diagnostics);
 	}
 }

@@ -11,8 +11,8 @@ import com.github.micycle1.openvoronoi4j.topology.Vertex;
  * contact even when several input segments meet there. A leaf at a convex
  * corner represents the limiting disk of radius zero.
  *
- * @param center position in input coordinates
- * @param radius distance to the polygon boundary in input units
+ * @param center   position in input coordinates
+ * @param radius   distance to the polygon boundary in input units
  * @param contacts distinct closest positions on the boundary
  */
 public record InscribedDisk(Vec center, double radius, List<Vec> contacts) {

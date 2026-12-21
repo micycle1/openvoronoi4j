@@ -22,7 +22,10 @@ import com.github.micycle1.openvoronoi4j.topology.Edge;
 import com.github.micycle1.openvoronoi4j.topology.HalfEdge;
 import com.github.micycle1.openvoronoi4j.topology.Vertex;
 
-/** Index finite geometry and resolve boundary hits before consulting nearest sites. */
+/**
+ * Index finite geometry and resolve boundary hits before consulting nearest
+ * sites.
+ */
 public final class PointLocator {
 	private final VoronoiDiagram diagram;
 	private final Envelope clip;
@@ -111,8 +114,7 @@ public final class PointLocator {
 
 	private static boolean onEdge(Edge e, Vec p) {
 		return switch (e.role()) {
-			case BISECTOR -> onSide(e.forward(), p) && onSide(e.reverse(), p)
-					&& Distances.equidistant(p, e.firstFeature(), e.secondFeature().orElseThrow());
+			case BISECTOR -> onSide(e.forward(), p) && onSide(e.reverse(), p) && Distances.equidistant(p, e.firstFeature(), e.secondFeature().orElseThrow());
 			case GENERATOR -> orientation(((Feature.Segment) e.firstFeature()).site(), p) == 0;
 			case FEATURE_TRANSITION -> {
 				var segment = e.firstFeature() instanceof Feature.Segment s ? s : (Feature.Segment) e.secondFeature().orElseThrow();

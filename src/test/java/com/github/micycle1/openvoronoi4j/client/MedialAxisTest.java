@@ -75,8 +75,7 @@ class MedialAxisTest {
 		assertEquals(5, axis.regions().size());
 		assertTrue(axis.regions().stream().anyMatch(r -> r.cells().size() == 3));
 		assertTrue(axis.branches().size() < axis.edges().size());
-		assertTrue(axis.branches().stream().anyMatch(b -> b.path().size() > 1 &&
-				b.path().stream().anyMatch(h -> h.edge().curve() instanceof Curve.Parabola)));
+		assertTrue(axis.branches().stream().anyMatch(b -> b.path().size() > 1 && b.path().stream().anyMatch(h -> h.edge().curve() instanceof Curve.Parabola)));
 		assertTrue(axis.toGeometry(FACTORY, .001).getNumPoints() > axis.toGeometry(FACTORY, .1).getNumPoints());
 		assertEquals(axis.length(), axis.toGeometry(FACTORY, 1e-5).getLength(), 1e-4);
 		assertEquals(domain.interiorBisectors(), axis.edges());
@@ -189,9 +188,13 @@ class MedialAxisTest {
 		queue.add(removed.start());
 		while (!queue.isEmpty()) {
 			var node = queue.remove();
-			if (!seen.add(node)) continue;
+			if (!seen.add(node)) {
+				continue;
+			}
 			for (var b : node.branches()) {
-				if (b != removed) queue.add(b.start() == node ? b.end() : b.start());
+				if (b != removed) {
+					queue.add(b.start() == node ? b.end() : b.start());
+				}
 			}
 		}
 		return !seen.contains(removed.end());

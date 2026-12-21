@@ -24,11 +24,12 @@ import com.github.micycle1.openvoronoi4j.topology.Vertex;
  * var tiles = axis.toCoverage(polygon.getFactory(), 0.01);
  * }</pre>
  *
- * <p>Use {@link #edges()} to inspect individual bisectors, {@link #branches()}
- * for continuous paths through degree-two vertices and {@link #regions()}
- * to fill the areas between paths. A rectangle with unequal sides has five
- * branches and four regions. A square has four branches and one central
- * junction of degree four.
+ * <p>
+ * Use {@link #edges()} to inspect individual bisectors, {@link #branches()} for
+ * continuous paths through degree-two vertices and {@link #regions()} to fill
+ * the areas between paths. A rectangle with unequal sides has five branches and
+ * four regions. A square has four branches and one central junction of degree
+ * four.
  */
 public final class MedialAxis {
 	private final PolygonDiagram polygon;
@@ -38,7 +39,10 @@ public final class MedialAxis {
 	private final List<MedialComponent> components;
 	private final List<MedialRegion> regions;
 
-	/** Equivalent to {@link PolygonDiagram#medialAxis()}. Empty input gives an empty graph. */
+	/**
+	 * Equivalent to {@link PolygonDiagram#medialAxis()}. Empty input gives an empty
+	 * graph.
+	 */
 	public static MedialAxis of(PolygonDiagram polygon) {
 		return new MedialAxis(polygon, polygon.interiorBisectors(), List.of());
 	}
@@ -55,8 +59,8 @@ public final class MedialAxis {
 
 	/**
 	 * Simplifies the current axis hierarchically. For example,
-	 * {@code axis.prune(Pruning.erosionThickness(0.5))} removes tips with
-	 * less than half a unit of accumulated erosion.
+	 * {@code axis.prune(Pruning.erosionThickness(0.5))} removes tips with less than
+	 * half a unit of accumulated erosion.
 	 *
 	 * @see Pruning
 	 * @see #prune(PruningStrategy, PruningMode)
@@ -66,29 +70,33 @@ public final class MedialAxis {
 	}
 
 	/**
-	 * Removes eligible terminal paths and rebuilds branches and regions
-	 * from the surviving analytic edges. This axis and its diagram stay
-	 * unchanged. The same instance may be returned if nothing was removed.
+	 * Removes eligible terminal paths and rebuilds branches and regions from the
+	 * surviving analytic edges. This axis and its diagram stay unchanged. The same
+	 * instance may be returned if nothing was removed.
 	 *
-	 * <p>Cycles and paths connecting them are protected. One largest disk
-	 * per component is protected, even when its centre lies inside a branch.
-	 * In that case the two sides can be considered separately. A tree may
-	 * shrink to a single isolated node. It still has a largest disk and
-	 * coverage but contributes no line to the exported geometry.
+	 * <p>
+	 * Cycles and paths connecting them are protected. One largest disk per
+	 * component is protected, even when its centre lies inside a branch. In that
+	 * case the two sides can be considered separately. A tree may shrink to a
+	 * single isolated node. It still has a largest disk and coverage but
+	 * contributes no line to the exported geometry.
 	 *
-	 * <p>Each call begins with the current graph and fresh metrics. Compare
-	 * thresholds by pruning the same original axis each time.
+	 * <p>
+	 * Each call begins with the current graph and fresh metrics. Compare thresholds
+	 * by pruning the same original axis each time.
 	 *
 	 * @param strategy predicate returning true to remove a terminal path
-	 * @param mode whether to continue into newly exposed paths
+	 * @param mode     whether to continue into newly exposed paths
 	 */
 	public MedialAxis prune(PruningStrategy strategy, PruningMode mode) {
 		var retained = new AxisPruner(strategy, mode).retain(this);
-		return retained.size() == edges.size() ? this
-				: new MedialAxis(polygon, retained, components.stream().map(MedialComponent::peak).toList());
+		return retained.size() == edges.size() ? this : new MedialAxis(polygon, retained, components.stream().map(MedialComponent::peak).toList());
 	}
 
-	/** Retained interior bisectors, each once. Excludes input segments and feature transitions. */
+	/**
+	 * Retained interior bisectors, each once. Excludes input segments and feature
+	 * transitions.
+	 */
 	public List<Edge> edges() {
 		return edges;
 	}
@@ -103,12 +111,17 @@ public final class MedialAxis {
 		return branches;
 	}
 
-	/** Connected parts of the graph. Holes give rise to cycles within a component. */
+	/**
+	 * Connected parts of the graph. Holes give rise to cycles within a component.
+	 */
 	public List<MedialComponent> components() {
 		return components;
 	}
 
-	/** Tiles separated by retained branches. Pruning merges the regions on either side of a discarded branch. */
+	/**
+	 * Tiles separated by retained branches. Pruning merges the regions on either
+	 * side of a discarded branch.
+	 */
 	public List<MedialRegion> regions() {
 		return regions;
 	}
@@ -129,31 +142,29 @@ public final class MedialAxis {
 	}
 
 	/**
-	 * A largest disk over all components, empty for an empty polygon.
-	 * Ties favour the first component. Pruning preserves its chosen centre.
+	 * A largest disk over all components, empty for an empty polygon. Ties favour
+	 * the first component. Pruning preserves its chosen centre.
 	 */
 	public Optional<InscribedDisk> largestDisk() {
-		return components.stream().max(Comparator.comparingDouble(c -> c.peak().clearance()))
-				.map(MedialComponent::largestDisk);
+		return components.stream().max(Comparator.comparingDouble(c -> c.peak().clearance())).map(MedialComponent::largestDisk);
 	}
 
 	/**
-	 * One line string per branch in branch order. Curved pieces are
-	 * sampled with a positive finite chord error tolerance in input units.
+	 * One line string per branch in branch order. Curved pieces are sampled with a
+	 * positive finite chord error tolerance in input units.
 	 */
 	public MultiLineString toGeometry(GeometryFactory factory, double tolerance) {
 		PathSampler.validate(tolerance);
-		return factory.createMultiLineString(branches.stream().map(b -> b.toLineString(factory, tolerance))
-				.toArray(LineString[]::new));
+		return factory.createMultiLineString(branches.stream().map(b -> b.toLineString(factory, tolerance)).toArray(LineString[]::new));
 	}
 
 	/**
-	 * One JTS polygon per region in region order. Pruned edges no longer
-	 * separate tiles. Even fully collapsed trees retain the original
-	 * polygon area in the coverage. Adjacent polygons use
-	 * identical samples along shared edges. Supply the same positive finite
-	 * tolerance to {@link #toGeometry(GeometryFactory, double)} to align the
-	 * linework with the tiles.
+	 * One JTS polygon per region in region order. Pruned edges no longer separate
+	 * tiles. Even fully collapsed trees retain the original polygon area in the
+	 * coverage. Adjacent polygons use identical samples along shared edges. Supply
+	 * the same positive finite tolerance to
+	 * {@link #toGeometry(GeometryFactory, double)} to align the linework with the
+	 * tiles.
 	 */
 	public List<Polygon> toCoverage(GeometryFactory factory, double tolerance) {
 		PathSampler.validate(tolerance);

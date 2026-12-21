@@ -31,8 +31,7 @@ final class SpiralBuilder {
 		maxLaps = options.maxLaps();
 		retain = options.retainConstruction();
 		samplingLength = options.samplingLength();
-		epsilon = Math.max(resolution(component),
-				Math.min(component.largestDisk().radius(), Math.min(maxStepOver, samplingLength)) * 1e-10);
+		epsilon = Math.max(resolution(component), Math.min(component.largestDisk().radius(), Math.min(maxStepOver, samplingLength)) * 1e-10);
 	}
 
 	// Far from the origin a length relative to the step-over can be finer than
@@ -85,8 +84,7 @@ final class SpiralBuilder {
 		List<TreePosition> boundary = new ArrayList<>();
 		List<TreePosition> connected = buildSpiral(edges, m, boundary);
 		List<Vec> raw = toPoints(connected);
-		List<Vec> points = smoothing > 0
-				? new SpiralSpline(connected, maxStepOver, smoothing, tolerance).fit(boundary, this::hasCrossings, raw) : raw;
+		List<Vec> points = smoothing > 0 ? new SpiralSpline(connected, maxStepOver, smoothing, tolerance).fit(boundary, this::hasCrossings, raw) : raw;
 		// Successful spline candidates have already passed the intersection test.
 		if (points == raw && hasCrossings(raw)) {
 			throw new IllegalStateException("Spiral crosses itself or the boundary. Try a finer step-over.");
@@ -105,8 +103,7 @@ final class SpiralBuilder {
 			Edge e = h.edge();
 			// Also bound the motion of each foot on the boundary. On a
 			// parabola equal parameter steps need not have equal length.
-			int n = Math.max(e.curve() instanceof Curve.Parabola ? 10 : 1,
-					(int) Math.min(512, Math.ceil(e.length() / samplingLength)));
+			int n = Math.max(e.curve() instanceof Curve.Parabola ? 10 : 1, (int) Math.min(512, Math.ceil(e.length() / samplingLength)));
 			var prev = sample(h, 0);
 			for (int i = 1; i <= n; i++) {
 				var next = sample(h, (double) i / n);
@@ -120,7 +117,8 @@ final class SpiralBuilder {
 		return root;
 	}
 
-	private record Sample(double u, Vec point, Vec a, Vec b) {}
+	private record Sample(double u, Vec point, Vec a, Vec b) {
+	}
 
 	private Sample sample(HalfEdge h, double u) {
 		Edge e = h.edge();
@@ -527,8 +525,9 @@ final class SpiralBuilder {
 			for (int i = Math.max(start, from); i < Math.min(end, to); i++) {
 				Vec c = points.get(i);
 				Vec d = points.get(i + 1);
-				if (Math.max(c.x(), d.x()) >= Math.min(a.x(), b.x()) && Math.min(c.x(), d.x()) <= Math.max(a.x(), b.x()) && Math.max(c.y(), d.y()) >= Math.min(a.y(), b.y())
-						&& Math.min(c.y(), d.y()) <= Math.max(a.y(), b.y()) && side(a, b, c) * side(a, b, d) <= 0 && side(c, d, a) * side(c, d, b) <= 0) {
+				if (Math.max(c.x(), d.x()) >= Math.min(a.x(), b.x()) && Math.min(c.x(), d.x()) <= Math.max(a.x(), b.x())
+						&& Math.max(c.y(), d.y()) >= Math.min(a.y(), b.y()) && Math.min(c.y(), d.y()) <= Math.max(a.y(), b.y())
+						&& side(a, b, c) * side(a, b, d) <= 0 && side(c, d, a) * side(c, d, b) <= 0) {
 					return true;
 				}
 			}

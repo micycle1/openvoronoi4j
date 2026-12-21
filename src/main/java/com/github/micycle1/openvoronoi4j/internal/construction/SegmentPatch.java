@@ -258,8 +258,7 @@ public final class SegmentPatch implements CandidateGraph {
 			lo = a;
 			hi = b;
 		}
-		Curve span = c instanceof Curve.Line ? new Curve.Line(c.origin(), c.axis(), lo, hi)
-				: new Curve.Parabola(c.origin(), c.axis(), c.quadratic(), lo, hi);
+		Curve span = c instanceof Curve.Line ? new Curve.Line(c.origin(), c.axis(), lo, hi) : new Curve.Parabola(c.origin(), c.axis(), c.quadratic(), lo, hi);
 		additions.add(new Piece(span, e.role(), e.left(), e.right(), start, end));
 	}
 

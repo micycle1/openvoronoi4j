@@ -1,13 +1,15 @@
 package com.github.micycle1.openvoronoi4j.query;
 
-
 import java.util.List;
 
 import com.github.micycle1.openvoronoi4j.topology.Cell;
 import com.github.micycle1.openvoronoi4j.topology.Edge;
 import com.github.micycle1.openvoronoi4j.topology.Vertex;
 
-/** Result of point location within the diagram domain. Boundary locations can have multiple incident cells. */
+/**
+ * Result of point location within the diagram domain. Boundary locations can
+ * have multiple incident cells.
+ */
 public sealed interface Location {
 	/** Incident cells, empty for outside-domain and empty results. */
 	List<Cell> cells();
@@ -36,7 +38,10 @@ public sealed interface Location {
 		}
 	}
 
-	/** The query is outside the clipping rectangle. Nearest-site queries are still available. */
+	/**
+	 * The query is outside the clipping rectangle. Nearest-site queries are still
+	 * available.
+	 */
 	record OutsideDomain() implements Location {
 		@Override
 		public List<Cell> cells() {

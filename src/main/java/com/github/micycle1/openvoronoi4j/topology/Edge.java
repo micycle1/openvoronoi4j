@@ -7,7 +7,10 @@ import com.github.micycle1.openvoronoi4j.geometry.Curve;
 import com.github.micycle1.openvoronoi4j.geometry.Vec;
 import com.github.micycle1.openvoronoi4j.site.Feature;
 
-/** One analytic edge shared by two opposite half-edges. A clip boundary has only one incident cell. */
+/**
+ * One analytic edge shared by two opposite half-edges. A clip boundary has only
+ * one incident cell.
+ */
 public final class Edge {
 	/** Geometric purpose of an edge in the subdivision. */
 	public enum Role {
@@ -93,9 +96,11 @@ public final class Edge {
 	}
 
 	/**
-	 * Evaluates the edge at a curve parameter. At finite bounds this returns
-	 * the shared vertex position so adjacent edges meet exactly.
-	 * @throws IllegalArgumentException if the parameter is nonfinite or outside the edge
+	 * Evaluates the edge at a curve parameter. At finite bounds this returns the
+	 * shared vertex position so adjacent edges meet exactly.
+	 * 
+	 * @throws IllegalArgumentException if the parameter is nonfinite or outside the
+	 *                                  edge
 	 */
 	public Vec pointAt(double parameter) {
 		checkParameter(parameter);
@@ -109,8 +114,8 @@ public final class Edge {
 	}
 
 	/**
-	 * Closest positions on the incident features at a curve parameter.
-	 * At a vertex this includes all its contacts, even those on other edges.
+	 * Closest positions on the incident features at a curve parameter. At a vertex
+	 * this includes all its contacts, even those on other edges.
 	 */
 	public List<Vec> contacts(double parameter) {
 		Vec point = pointAt(parameter);
@@ -147,7 +152,10 @@ public final class Edge {
 		return new ClearanceProfile(this);
 	}
 
-	/** Distance to the nearest site at a finite parameter in the curve interval. Rejects other values. */
+	/**
+	 * Distance to the nearest site at a finite parameter in the curve interval.
+	 * Rejects other values.
+	 */
 	public double clearance(double parameter) {
 		return clearance().at(parameter);
 	}

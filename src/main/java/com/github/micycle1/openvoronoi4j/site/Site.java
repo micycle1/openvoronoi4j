@@ -9,13 +9,13 @@ import com.github.micycle1.openvoronoi4j.geometry.Projection;
 import com.github.micycle1.openvoronoi4j.geometry.Vec;
 
 /**
- * A point or segment supplied to the builder. For example, a polyline
- * through three distinct vertices A, B and C gives two segment sites,
- * AB and BC. The shared vertex B becomes a {@link Feature.Point}
- * owned by both segments.
+ * A point or segment supplied to the builder. For example, a polyline through
+ * three distinct vertices A, B and C gives two segment sites, AB and BC. The
+ * shared vertex B becomes a {@link Feature.Point} owned by both segments.
  *
- * <p>Use {@link #closest(Vec)} to project a query onto this particular
- * site. To search all sites, use {@link VoronoiDiagram#nearestSite(double, double)}.
+ * <p>
+ * Use {@link #closest(Vec)} to project a query onto this particular site. To
+ * search all sites, use {@link VoronoiDiagram#nearestSite(double, double)}.
  */
 public sealed interface Site permits PointSite, SegmentSite {
 	/** Key for finding this site and its cells in the diagram. */
@@ -45,7 +45,10 @@ public sealed interface Site permits PointSite, SegmentSite {
 		return project(new Vec(x, y));
 	}
 
-	/** Smallest axis-aligned rectangle containing the site, returned as a fresh JTS envelope. */
+	/**
+	 * Smallest axis-aligned rectangle containing the site, returned as a fresh JTS
+	 * envelope.
+	 */
 	Envelope bounds();
 
 	/** Euclidean distance to the closest position on this site. */

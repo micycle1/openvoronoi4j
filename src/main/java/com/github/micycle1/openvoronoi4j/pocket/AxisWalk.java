@@ -5,9 +5,13 @@ import java.util.*;
 import com.github.micycle1.openvoronoi4j.medialaxis.MedialComponent;
 import com.github.micycle1.openvoronoi4j.topology.*;
 
-/** Direct each retained piece once, starting at the peak even inside a contracted branch. */
+/**
+ * Direct each retained piece once, starting at the peak even inside a
+ * contracted branch.
+ */
 final class AxisWalk {
-	private AxisWalk() {}
+	private AxisWalk() {
+	}
 
 	static List<HalfEdge> fromPeak(MedialComponent component) {
 		var center = component.largestDisk().center();

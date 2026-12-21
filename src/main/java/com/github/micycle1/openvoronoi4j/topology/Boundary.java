@@ -3,10 +3,10 @@ package com.github.micycle1.openvoronoi4j.topology;
 import java.util.List;
 
 /**
- * One continuous walk around a cell with the cell on the left.
- * For three collinear points, the middle cell is an infinite strip. Its
- * two boundary lines form two separate open walks. After clipping to
- * a rectangle each visible cell has a closed walk.
+ * One continuous walk around a cell with the cell on the left. For three
+ * collinear points, the middle cell is an infinite strip. Its two boundary
+ * lines form two separate open walks. After clipping to a rectangle each
+ * visible cell has a closed walk.
  *
  * @see Cell#boundaries()
  */

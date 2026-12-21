@@ -7,7 +7,10 @@ import org.locationtech.jts.geom.CoordinateList;
 
 import com.github.micycle1.openvoronoi4j.topology.HalfEdge;
 
-/** Samples a finite directed walk with identical coordinates on either side of a shared edge. */
+/**
+ * Samples a finite directed walk with identical coordinates on either side of a
+ * shared edge.
+ */
 public final class PathSampler {
 	private PathSampler() {
 	}

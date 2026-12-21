@@ -41,7 +41,7 @@ class TraversalTest {
 			assertTrue(h.tangentAtEnd().isEmpty());
 			assertTrue(h.oppositeCell().isPresent());
 		}
-		for (Cell cell : diagram.clipTo(new Envelope(-4,4,-4,4)).cells()) {
+		for (Cell cell : diagram.clipTo(new Envelope(-4, 4, -4, 4)).cells()) {
 			assertEquals(1, cell.boundaries().size());
 			var boundary = cell.boundaries().get(0);
 			assertTrue(boundary.isClosed());
@@ -95,9 +95,9 @@ class TraversalTest {
 		Site s = d.site(line);
 		assertEquals(ContactType.START, s.project(2, 11).type());
 		assertEquals(ContactType.END, s.project(-1, -1).type());
-		var projection = s.project(new Coordinate(-1,7));
+		var projection = s.project(new Coordinate(-1, 7));
 		assertEquals(ContactType.INTERIOR, projection.type());
-		assertEquals(new Vec(3,4), projection.point());
+		assertEquals(new Vec(3, 4), projection.point());
 		assertEquals(.5, projection.parameter());
 		assertEquals(5, projection.distance());
 		assertEquals(ContactType.POINT, d.site(point).project(new Vec(0, 0)).type());
@@ -107,7 +107,7 @@ class TraversalTest {
 	void queryOverloadsAndBuilderCopyUseTheSameInputs() {
 		var builder = VoronoiDiagram.builder().options(BuildOptions.DEFAULT.withStrategy(ConstructionStrategy.EXHAUSTIVE));
 		var first = builder.addPoint(1, 1, "first");
-		var d = builder.clipTo(new Envelope(0,4,0,4)).build();
+		var d = builder.clipTo(new Envelope(0, 4, 0, 4)).build();
 		var copy = d.toBuilder();
 		assertSame(first, copy.addPoint(1, 1, "first"));
 		copy.addPoint(3, 1);

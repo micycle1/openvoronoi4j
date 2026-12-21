@@ -253,10 +253,9 @@ final class SpiralSpline {
 			double nextU = i + 1 == end ? 1 : parameters[i + 1] - parameters[start];
 			double nextV = j + 1 >= last ? 1 : (samples.parameter[j + 1] - a) / (b - a);
 			double t = Math.min(nextU, nextV);
-			Vec p = t == nextU ? outer.get(i + 1)
-					: interpolate(outer.get(i), outer.get(i + 1), (t - u) / (nextU - u));
-			Vec q = j == last ? samples.points.get(j) : t == nextV ? samples.points.get(j + 1)
-					: interpolate(samples.points.get(j), samples.points.get(j + 1), (t - v) / (nextV - v));
+			Vec p = t == nextU ? outer.get(i + 1) : interpolate(outer.get(i), outer.get(i + 1), (t - u) / (nextU - u));
+			Vec q = j == last ? samples.points.get(j)
+					: t == nextV ? samples.points.get(j + 1) : interpolate(samples.points.get(j), samples.points.get(j + 1), (t - v) / (nextV - v));
 			if (p.distance(q) > step + epsilon) {
 				return false;
 			}

@@ -40,11 +40,11 @@ class ClearanceTest {
 		assertEquals(List.of(0.0), hits(p, 2));
 		assertEquals(2, hits(p, Math.nextUp(2.0)).size());
 		assertEquals(-3, hits(p, Math.sqrt(13)).get(0), 1e-12);
-		Edge e = d.clipTo(new Envelope(-4,4,-3,3)).bisectors().get(0);
+		Edge e = d.clipTo(new Envelope(-4, 4, -3, 3)).bisectors().get(0);
 		assertEquals(3, e.clearance().extrema().size());
 		assertEquals(List.of(e.curve().min(), e.curve().max()), hits(e.clearance(), e.clearance().maximum()));
 		assertInstanceOf(ClearanceIntersection.None.class, e.clearance().intersect(4));
-		var side = d.clipTo(new Envelope(-4,4,1,3)).bisectors().get(0).clearance();
+		var side = d.clipTo(new Envelope(-4, 4, 1, 3)).bisectors().get(0).clearance();
 		assertTrue(side.isMonotonic());
 		assertEquals(1, hits(side, 3).size());
 		for (double r : new double[] { -1, Double.POSITIVE_INFINITY, Double.NaN }) {

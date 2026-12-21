@@ -3,8 +3,10 @@ package com.github.micycle1.openvoronoi4j.internal.construction;
 import java.util.Arrays;
 import java.util.function.DoubleConsumer;
 
-/** Reusable parameter buffer for one curve at a time. Roots must be finite,
- * but explicitly supplied interval endpoints may be infinite. */
+/**
+ * Reusable parameter buffer for one curve at a time. Roots must be finite, but
+ * explicitly supplied interval endpoints may be infinite.
+ */
 final class Cuts implements DoubleConsumer {
 	private double[] values = new double[16];
 	private int size;

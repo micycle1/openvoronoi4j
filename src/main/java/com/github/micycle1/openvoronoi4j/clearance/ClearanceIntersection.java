@@ -15,8 +15,8 @@ public sealed interface ClearanceIntersection {
 	}
 
 	/**
-	 * One or two distinct hits in increasing parameter order.
-	 * A tangent or an endpoint hit appears once.
+	 * One or two distinct hits in increasing parameter order. A tangent or an
+	 * endpoint hit appears once.
 	 */
 	record Points(List<Double> parameters) implements ClearanceIntersection {
 		public Points {
@@ -28,7 +28,9 @@ public sealed interface ClearanceIntersection {
 		}
 	}
 
-	/** Every finite parameter from min through max matches, including finite bounds. */
+	/**
+	 * Every finite parameter from min through max matches, including finite bounds.
+	 */
 	record Interval(double min, double max) implements ClearanceIntersection {
 		public Interval {
 			if (!(min < max)) {
