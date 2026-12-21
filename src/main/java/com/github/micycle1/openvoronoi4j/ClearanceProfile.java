@@ -3,7 +3,13 @@ package com.github.micycle1.openvoronoi4j;
 import static com.github.micycle1.openvoronoi4j.internal.numeric.Vectors.*;
 
 /**
- * Distance to the nearest generator as a function of the geometric parameter.
+ * Describes how far a point on an edge lies from the closest input site.
+ * For example, the bisector of (0, 0) and (4, 0) is the line x = 2.
+ * Its minimum clearance is 2 at (2, 0). Moving up or down the line
+ * increases the clearance without limit unless the diagram is clipped.
+ *
+ * <p>Use {@link Edge#clearance()} to get the profile. Both
+ * {@link #minimum()} and {@link #maximum()} return distances in input units.
  */
 public final class ClearanceProfile {
 	private final Edge edge;
@@ -12,13 +18,12 @@ public final class ClearanceProfile {
 		this.edge = edge;
 	}
 
+	/** Evaluates the distance at a finite parameter in the edge interval. */
 	public double at(double t) {
-		if (t < edge.curve().min() || t > edge.curve().max() || !Double.isFinite(t)) {
-			throw new IllegalArgumentException("Outside the curve interval");
-		}
 		return edge.clearance(t);
 	}
 
+	/** Minimum distance over this edge. */
 	public double minimum() {
 		if (edge.role() == Edge.Role.GENERATOR) {
 			return 0;
@@ -39,6 +44,7 @@ public final class ClearanceProfile {
 		return at(Math.min(c.max(), Math.max(c.min(), t)));
 	}
 
+	/** Maximum distance, or positive infinity on an unbounded edge. */
 	public double maximum() {
 		Curve c = edge.curve();
 		if (c.isUnbounded()) {

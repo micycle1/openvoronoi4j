@@ -4,6 +4,7 @@ import com.github.micycle1.openvoronoi4j.internal.numeric.Distances;
 
 import org.locationtech.jts.geom.*;
 
+/** A finite directed segment from a to b, including both endpoints. */
 public record SegmentSite(SiteId id, Vec a, Vec b) implements Site {
 	public SegmentSite {
 		if (a.equals(b)) {

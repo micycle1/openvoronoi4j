@@ -2,6 +2,7 @@ package com.github.micycle1.openvoronoi4j;
 
 import java.util.*;
 
+/** Immutable list of issues detected by a validation pass. An empty list indicates success. */
 public record ValidationReport(List<Issue> issues) {
 	public record Issue(String code, String message, List<SiteId> sites) {
 		public Issue {

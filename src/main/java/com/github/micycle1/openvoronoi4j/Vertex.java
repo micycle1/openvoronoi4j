@@ -5,6 +5,7 @@ import static com.github.micycle1.openvoronoi4j.internal.numeric.Vectors.*;
 import java.util.*;
 import org.locationtech.jts.geom.Coordinate;
 
+/** Finite junction of incident half-edges, including clip corners. */
 public final class Vertex {
 	private final Vec point;
 	private final List<HalfEdge> outgoing = new ArrayList<>();
@@ -17,18 +18,22 @@ public final class Vertex {
 		outgoing.add(edge);
 	}
 
+	/** Immutable vertex coordinates. */
 	public Vec point() {
 		return point;
 	}
 
+	/** Distinct features meeting at this vertex. */
 	public List<Feature> incidentFeatures() {
 		return cells().stream().map(Cell::feature).distinct().toList();
 	}
 
+	/** Distance to the nearest input site. */
 	public double clearance() {
 		return cells().get(0).owners().get(0).distance(point);
 	}
 
+	/** Fresh JTS coordinate for this vertex. */
 	public Coordinate position() {
 		return point.coordinate();
 	}
@@ -57,10 +62,12 @@ public final class Vertex {
 		return outgoing.get(index);
 	}
 
+	/** Half-edges starting here, ordered by outgoing tangent angle. */
 	public List<HalfEdge> outgoing() {
 		return List.copyOf(outgoing);
 	}
 
+	/** Distinct cells meeting at this vertex. */
 	public List<Cell> cells() {
 		return outgoing.stream().flatMap(e -> e.cell().stream()).distinct().toList();
 	}

@@ -2,7 +2,9 @@ package com.github.micycle1.openvoronoi4j;
 
 import java.util.List;
 
+/** Result of point location within the diagram domain. Boundary locations can have multiple incident cells. */
 public sealed interface Location {
+	/** Incident cells, empty for outside-domain and empty results. */
 	List<Cell> cells();
 
 	record CellLocation(Cell cell) implements Location {

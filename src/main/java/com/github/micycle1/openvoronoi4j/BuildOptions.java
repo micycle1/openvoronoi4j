@@ -12,15 +12,27 @@ public record BuildOptions(int maxWindowExpansions, int maxFallbackSites, Valida
 		this(maxWindowExpansions, maxFallbackSites, validation, ConstructionStrategy.INCREMENTAL);
 	}
 
+	/** Copies these settings with a different construction algorithm. */
 	public BuildOptions withStrategy(ConstructionStrategy strategy) {
 		return new BuildOptions(maxWindowExpansions, maxFallbackSites, validation, strategy);
 	}
 
+	/** Copies these settings with a different exhaustive retry limit. */
 	public BuildOptions withMaxFallbackSites(int limit) {
 		return new BuildOptions(maxWindowExpansions, limit, validation, strategy);
 	}
 
-	// A factor of four per step covers the full finite exponent range.
+	/** Copies these settings with a different post-build validation level. */
+	public BuildOptions withValidation(ValidationLevel level) {
+		return new BuildOptions(maxWindowExpansions, maxFallbackSites, level, strategy);
+	}
+
+	/** Copies these settings with a different limit on construction window growth. */
+	public BuildOptions withMaxWindowExpansions(int limit) {
+		return new BuildOptions(limit, maxFallbackSites, validation, strategy);
+	}
+
+	/** Default incremental build with 512 expansions, fallback up to 256 sites and no validation. */
 	public static final BuildOptions DEFAULT = new BuildOptions(512, 256, ValidationLevel.NONE);
 
 	public BuildOptions {

@@ -3,7 +3,25 @@ package com.github.micycle1.openvoronoi4j;
 import java.util.*;
 import org.locationtech.jts.geom.*;
 
+/**
+ * A region where the same part of a point or segment is closest.
+ * For example, a single horizontal segment from (0, 0) to (10, 0)
+ * divides the plane into four cells:
+ * <ul>
+ * <li>Two endpoint cells, one to the left of x = 0 and one to the right of x = 10.
+ * Both have side {@link Side#POINT}.</li>
+ * <li>Two cells between those vertical lines, one above the segment
+ * ({@link Side#LEFT}) and one below ({@link Side#RIGHT}).</li>
+ * </ul>
+ * The nearest point in either of the middle cells lies along the segment.
+ * Reversing the segment swaps the left and right labels.
+ *
+ * <p>Use {@link #owners()} to find the inputs that own this region.
+ * For example, two walls meeting at a corner can share the same endpoint
+ * cell. Use {@link #neighbors()} to find cells across its edges.
+ */
 public final class Cell {
+	/** Left or right relative to segment direction, or POINT for a point feature. */
 	public enum Side {
 		LEFT, RIGHT, POINT
 	}
@@ -20,30 +38,47 @@ public final class Cell {
 		this.edges = List.copyOf(edges);
 	}
 
+	/** Identifies this cell within its diagram. */
 	public CellId id() {
 		return id;
 	}
 
+	/** Closest geometric feature in this region. */
 	public Feature feature() {
 		return feature;
 	}
 
+	/** For a segment, gives the side seen while walking from its start to its end. Point features always give {@link Side#POINT}. */
 	public Side side() {
 		return side;
 	}
 
+	/** Input sites sharing this feature. */
 	public List<Site> owners() {
 		return feature.owners();
 	}
 
+	/**
+	 * Returns the directed edges around this cell. Follow
+	 * {@link HalfEdge#twin()} to cross an edge into the adjoining cell:
+	 * <pre>{@code
+	 * for (HalfEdge h : cell.halfEdges()) {
+	 *     h.twin().cell().ifPresent(neighbor -> System.out.println(neighbor.id()));
+	 * }
+	 * }</pre>
+	 * A boundary along the clip rectangle has no neighboring cell.
+	 * An unbounded cell can have several open chains.
+	 */
 	public List<HalfEdge> halfEdges() {
 		return edges;
 	}
 
+	/** Distinct cells sharing an edge with this cell. */
 	public List<Cell> neighbors() {
 		return edges.stream().flatMap(e -> e.twin().cell().stream()).distinct().toList();
 	}
 
+	/** Whether the cell extends to infinity, including a cell covering the whole plane. */
 	public boolean isUnbounded() {
 		return edges.isEmpty() || edges.stream().anyMatch(h -> h.edge().isUnbounded());
 	}

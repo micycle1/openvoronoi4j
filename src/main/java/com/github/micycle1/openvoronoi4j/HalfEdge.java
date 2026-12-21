@@ -2,6 +2,7 @@ package com.github.micycle1.openvoronoi4j;
 
 import java.util.*;
 
+/** One direction of an edge, with its incident cell on the left when present. */
 public final class HalfEdge {
 	private final Edge edge;
 	private final Vertex source;
@@ -35,30 +36,37 @@ public final class HalfEdge {
 		cell = owner;
 	}
 
+	/** Underlying undirected edge. */
 	public Edge edge() {
 		return edge;
 	}
 
+	/** Starting vertex, absent at infinity. */
 	public Optional<Vertex> source() {
 		return Optional.ofNullable(source);
 	}
 
+	/** Ending vertex, absent at infinity. */
 	public Optional<Vertex> target() {
 		return twin().source();
 	}
 
+	/** Left cell, absent on the exterior of a clip boundary. */
 	public Optional<Cell> cell() {
 		return Optional.ofNullable(cell);
 	}
 
+	/** Successor along the boundary, absent at infinity. */
 	public Optional<HalfEdge> next() {
 		return Optional.ofNullable(next);
 	}
 
+	/** Predecessor along the boundary, absent at infinity. */
 	public Optional<HalfEdge> previous() {
 		return Optional.ofNullable(previous);
 	}
 
+	/** Opposite traversal of the same edge. */
 	public HalfEdge twin() {
 		return edge.forward() == this ? edge.reverse() : edge.forward();
 	}

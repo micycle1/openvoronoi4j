@@ -6,24 +6,79 @@ import org.locationtech.jts.algorithm.RobustLineIntersector;
 import org.locationtech.jts.geom.*;
 import org.locationtech.jts.index.strtree.STRtree;
 
+/**
+ * Builds a Voronoi diagram from points and straight line segments. Add the
+ * sites in any order, then call {@link #build()} to compute the diagram.
+ * A segment includes both endpoints. You can add it in one call.
+ *
+ * <p>For example, find where a point and a horizontal segment are equally close:
+ * <pre>{@code
+ * var builder = VoronoiDiagram.builder();
+ * SiteId point = builder.addPoint(5, 4);
+ * SiteId wall = builder.addSegment(0, 0, 10, 0);
+ * VoronoiDiagram diagram = builder.build();
+ *
+ * // (5, 2) is two units from each site.
+ * List<NearestSite> ties = diagram.nearestTies(5, 2);
+ * List<Cell> wallCells = diagram.cellsOf(wall);
+ * }</pre>
+ *
+ * <p>Coordinates are planar. Use the same units for all inputs. JTS inputs
+ * supply only X and Y. To draw the diagram or export cells as polygons,
+ * use {@link #clipTo(Envelope)} to give unbounded regions a finite boundary.
+ *
+ * <h2>Where segments meet</h2>
+ * Segments can share endpoints. Split them wherever they cross or another
+ * site touches their interior. For example, if a branch ends at (5, 0) on
+ * the wall above, add the wall as two segments, (0, 0) to (5, 0) and
+ * (5, 0) to (10, 0). Give both the same tag to retrieve their cells together
+ * with {@link VoronoiDiagram#cellsTagged(Object)}. Overlapping segments
+ * are rejected, even when their directions differ.
+ *
+ * <p>Calling {@code build()} keeps the sites and settings. You can add more
+ * sites or change the clip and build again. Earlier diagrams stay unchanged.
+ * Start a new builder for an unrelated set of sites.
+ */
 public final class VoronoiBuilder {
 	private final List<Site> sites = new ArrayList<>();
 	private final Map<Vec, SiteId> points = new HashMap<>();
 	private Envelope clip;
 	private BuildOptions options = BuildOptions.DEFAULT;
 
+	/**
+	 * Sets the construction algorithm, retry limits and validation checks.
+	 * For example, {@code builder.options(BuildOptions.DEFAULT.withValidation(ValidationLevel.FULL))}
+	 * checks the result against every input site at sampled positions.
+	 *
+	 * @return this builder
+	 */
 	public VoronoiBuilder options(BuildOptions options) {
 		this.options = Objects.requireNonNull(options);
 		return this;
 	}
 
+	/**
+	 * Adds a point at (x, y). Repeating the same coordinates returns the
+	 * same ID. A point at a segment endpoint shares that endpoint's cells
+	 * with the segment.
+	 *
+	 * @return the ID to pass to {@link VoronoiDiagram#cellsOf(SiteId)}
+	 * @throws IllegalArgumentException if either ordinate is nonfinite or
+	 *         the point already has a non-null tag
+	 */
 	public SiteId addPoint(double x, double y) {
 		return addPoint(x, y, null);
 	}
 
 	/**
-	 * Adds a point site with a grouping tag (may be null). Points at the same
-	 * position are merged, so adding one twice with unequal tags is rejected.
+	 * Adds a point and associates it with a group. For example, pass
+	 * {@code "shops"} to each shop and use {@code diagram.cellsTagged("shops")}
+	 * to retrieve all their cells. The builder keeps the tag by reference.
+	 *
+	 * @param tag optional key with stable equality and hash code
+	 * @return the existing ID if the position and tag already match, otherwise a new ID
+	 * @throws IllegalArgumentException if either coordinate is nonfinite or
+	 *         the same position already has a different tag
 	 */
 	public SiteId addPoint(double x, double y, Object tag) {
 		var id = points.computeIfAbsent(new Vec(x, y), p -> {
@@ -37,46 +92,77 @@ public final class VoronoiBuilder {
 		return id;
 	}
 
+	/** Adds a point using the current X and Y values of {@code p}. See {@link #addPoint(double, double)}. */
 	public SiteId addPoint(Coordinate p) {
 		return addPoint(p.x, p.y);
 	}
 
+	/** Adds a point using the current X and Y values of {@code p}. See {@link #addPoint(double, double, Object)}. */
 	public SiteId addPoint(Coordinate p, Object tag) {
 		return addPoint(p.x, p.y, tag);
 	}
 
+	/**
+	 * Adds the segment from (ax, ay) to (bx, by), including both endpoints.
+	 * Direction determines which cells are {@link Cell.Side#LEFT} and
+	 * {@link Cell.Side#RIGHT}. For a horizontal segment running east,
+	 * the left side is north.
+	 *
+	 * @return the ID for the entire segment, including its endpoint regions
+	 * @throws IllegalArgumentException if the endpoints coincide or any
+	 *         coordinate is nonfinite
+	 */
 	public SiteId addSegment(double ax, double ay, double bx, double by) {
 		return addSegment(ax, ay, bx, by, null);
 	}
 
-	/** Adds a segment site with a grouping tag (may be null). */
+	/**
+	 * Adds a segment as in {@link #addSegment(double, double, double, double)}
+	 * and assigns a tag. Use the same tag for several segments to retrieve
+	 * their cells together with {@link VoronoiDiagram#cellsTagged(Object)}.
+	 *
+	 * @param tag grouping key, or {@code null} to leave the segment untagged
+	 * @return a new ID for this individual segment
+	 */
 	public SiteId addSegment(double ax, double ay, double bx, double by, Object tag) {
 		var id = new SiteId(sites.size(), tag);
 		sites.add(new SegmentSite(id, new Vec(ax, ay), new Vec(bx, by)));
 		return id;
 	}
 
+	/** Adds the segment from {@code a} to {@code b}. See {@link #addSegment(double, double, double, double)}. */
 	public SiteId addSegment(Coordinate a, Coordinate b) {
 		return addSegment(a.x, a.y, b.x, b.y);
 	}
 
+	/** Adds the segment from {@code a} to {@code b} with the given grouping key. See {@link #addSegment(double, double, double, double, Object)}. */
 	public SiteId addSegment(Coordinate a, Coordinate b, Object tag) {
 		return addSegment(a.x, a.y, b.x, b.y, tag);
 	}
 
+	/** Adds a segment directed from {@code s.p0} to {@code s.p1}. Later changes to {@code s} have no effect. */
 	public SiteId addSegment(LineSegment s) {
 		return addSegment(s.p0, s.p1);
 	}
 
+	/** Adds a segment directed from {@code s.p0} to {@code s.p1} and groups its cells under {@code tag}. */
 	public SiteId addSegment(LineSegment s, Object tag) {
 		return addSegment(s.p0, s.p1, tag);
 	}
 
+	/** Adds consecutive segments in input order, skipping repeated vertices. */
 	public VoronoiBuilder addLineString(LineString line) {
 		return addLineString(line, null);
 	}
 
-	/** Adds each segment of the line, all with the same tag (may be null). */
+	/**
+	 * Adds one segment site per consecutive pair of distinct XY positions.
+	 * A line through A, B, B, C produces AB and BC. It only forms a closed
+	 * loop if the input already returns to A.
+	 *
+	 * @param tag optional key shared by all segments in this line
+	 * @return this builder
+	 */
 	public VoronoiBuilder addLineString(LineString line, Object tag) {
 		for (int i = 1; i < line.getNumPoints(); i++) {
 			Coordinate a = line.getCoordinateN(i - 1), b = line.getCoordinateN(i);
@@ -88,6 +174,13 @@ public final class VoronoiBuilder {
 		return this;
 	}
 
+	/**
+	 * Uses the polygon's shell and holes as segment sites. A query inside
+	 * the polygon measures distance to the nearest boundary. Cells can also
+	 * extend outside the shell and into holes.
+	 *
+	 * @see #addBoundary(Polygon, Object)
+	 */
 	public VoronoiBuilder addBoundary(Polygon polygon) {
 		return addBoundary(polygon, null);
 	}
@@ -116,6 +209,7 @@ public final class VoronoiBuilder {
 		return ring.reverse();
 	}
 
+	/** Adds point sites and boundary or line segments recursively, skipping empty parts. */
 	public VoronoiBuilder addGeometry(Geometry geometry) {
 		return addGeometry(geometry, null);
 	}
@@ -147,14 +241,47 @@ public final class VoronoiBuilder {
 		return this;
 	}
 
+	/**
+	 * Bounds the cells by a rectangle. For example,
+	 * {@code clipTo(new Envelope(0, 100, 0, 50))} gives a 100 by 50 domain
+	 * with its lower left corner at the origin. Sites outside the rectangle
+	 * still compete for space inside it.
+	 *
+	 * <p>The builder copies the envelope. Calling this method again replaces
+	 * the previous rectangle. Use {@link #clearClip()} for the whole plane.
+	 *
+	 * @return this builder
+	 * @throws IllegalArgumentException if the rectangle is empty, has zero
+	 *         area or its width and height do not have a finite sum
+	 */
 	public VoronoiBuilder clipTo(Envelope e) {
-		if (!(e.getWidth() > 0 && e.getHeight() > 0 && Double.isFinite(e.getWidth() + e.getHeight()))) {
-			throw new IllegalArgumentException("Expected a finite rectangle with positive area");
-		}
+		validateClip(e);
 		clip = new Envelope(e);
 		return this;
 	}
 
+	/** Removes any clip rectangle for subsequent builds, keeping the sites and options. */
+	public VoronoiBuilder clearClip() {
+		clip = null;
+		return this;
+	}
+
+	static void validateClip(Envelope e) {
+		if (!(e.getWidth() > 0 && e.getHeight() > 0 && Double.isFinite(e.getWidth() + e.getHeight()))) {
+			throw new IllegalArgumentException("Expected a finite rectangle with positive area");
+		}
+	}
+
+	/**
+	 * Checks the sites for intersections, then computes their Voronoi diagram.
+	 * The default domain is the entire plane. With no sites, the result has
+	 * no cells, edges or vertices.
+	 *
+	 * @return a new diagram containing every site added so far
+	 * @throws IllegalArgumentException for overlapping segments, crossings or sites
+	 *         in the interior of an unsplit segment
+	 * @throws VoronoiConstructionException if construction or validation fails
+	 */
 	public VoronoiDiagram build() {
 		STRtree index = new STRtree();
 		for (Site s : sites) {
