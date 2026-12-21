@@ -17,6 +17,10 @@ import com.github.micycle1.openvoronoi4j.pocket.SpiralBuilder.TreePosition;
  */
 final class SpiralSpline {
 
+	private static double length(Vec v) {
+		return Math.sqrt(v.x() * v.x() + v.y() * v.y());
+	}
+
 	private static Vec subtract(Vec a, Vec b) {
 		return new Vec(a.x() - b.x(), a.y() - b.y());
 	}
@@ -30,6 +34,7 @@ final class SpiralSpline {
 	// Change of unit tangent at each corner and unused step-over to its inner
 	// neighbour.
 	private final Vec[] turn;
+	private final double[] turnLength;
 	private final double[] slack;
 	private final double step;
 	private final double tolerance;
@@ -42,6 +47,7 @@ final class SpiralSpline {
 		arc = new double[n];
 		width = new double[n];
 		turn = new Vec[n];
+		turnLength = new double[n];
 		slack = new double[n];
 		Vec previous = null;
 		double magnitude = SpiralBuilder.magnitude(path.get(0).point);
@@ -51,11 +57,12 @@ final class SpiralSpline {
 			magnitude = Math.max(magnitude, SpiralBuilder.magnitude(b.point));
 			slack[i] = slack(b);
 			Vec delta = subtract(b.point, a.point);
-			double d = Math.hypot(delta.x(), delta.y());
+			double d = length(delta);
 			arc[i] = arc[i - 1] + d;
 			Vec tangent = new Vec(delta.x() / d, delta.y() / d);
 			if (previous != null) {
 				turn[i - 1] = subtract(tangent, previous);
+				turnLength[i - 1] = length(turn[i - 1]);
 				// Full strength rounds an isolated hairpin by at most half a step.
 				width[i - 1] = Math.min(1.5 * step * strength, 2 * a.clearance);
 			}
@@ -161,7 +168,7 @@ final class SpiralSpline {
 				double last = displacement(remaining - span, w);
 				double mid = displacement(remaining - span * 0.5, w);
 				double gap = Math.max(0, first + last - 2 * mid);
-				error += gap * Math.hypot(turn[k].x(), turn[k].y());
+				error += gap * turnLength[k];
 				double scale = dir < 0 ? last : first;
 				x += scale * turn[k].x();
 				y += scale * turn[k].y();
