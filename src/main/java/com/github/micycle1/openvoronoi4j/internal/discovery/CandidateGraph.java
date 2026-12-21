@@ -1,7 +1,6 @@
 package com.github.micycle1.openvoronoi4j.internal.discovery;
 
 import java.util.*;
-import com.github.micycle1.openvoronoi4j.ConstructionStrategy;
 import com.github.micycle1.openvoronoi4j.Vec;
 
 /**
@@ -19,10 +18,7 @@ public interface CandidateGraph {
 
 	Competitors competitors(Key a, Key b);
 
-	static CandidateGraph discover(ConstructionStrategy strategy, Collection<Vec> points, List<Wall> walls) {
-		return switch (strategy) {
-			case INCREMENTAL -> new PointCandidates(List.copyOf(points));
-			case EXHAUSTIVE -> new ExhaustiveCandidates(points, walls);
-		};
+	static CandidateGraph exhaustive(Collection<Vec> points, List<Wall> walls) {
+		return new ExhaustiveCandidates(points, walls);
 	}
 }

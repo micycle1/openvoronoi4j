@@ -69,20 +69,49 @@ final class Delaunay {
 		}
 	}
 
-	/** Each undirected Delaunay edge between two input indices, once. */
-	void edges(java.util.function.BiConsumer<Integer, Integer> out) {
+	int triangleCapacity() {
+		return triangles;
+	}
+
+	boolean real(int t) {
+		return stamp[t] >= 0 && ghost(t) < 0;
+	}
+
+	int site(int t, int i) {
+		return vertex[3 * t + i];
+	}
+
+	boolean cocircular(int t, int other) {
+		for (int i = 0; i < 3; i++) {
+			if (neighbor[3 * other + i] == t) {
+				return incircle(site(t, 0), site(t, 1), site(t, 2), site(other, i)) == 0;
+			}
+		}
+		throw new IllegalStateException("Missing reciprocal Delaunay neighbor");
+	}
+
+	@FunctionalInterface
+	interface EdgeVisitor {
+		void visit(int a, int b, int left, int right);
+	}
+
+	/** Each oriented site pair once, with -1 for an absent incident triangle. */
+	void edges(EdgeVisitor out) {
 		for (int[] e : collinear) {
-			out.accept(e[0], e[1]);
+			out.visit(e[0], e[1], -1, -1);
 		}
 		for (int t = 0; t < triangles; t++) {
-			if (stamp[t] < 0 || ghost(t) >= 0) {
+			if (!real(t)) {
 				continue;
 			}
 			for (int i = 0; i < 3; i++) {
-				int a = vertex[3 * t + (i + 1) % 3], b = vertex[3 * t + (i + 2) % 3];
-				if (a < b || ghost(neighbor[3 * t + i]) >= 0) {
-					out.accept(a, b);
+				int other = neighbor[3 * t + i];
+				boolean interior = real(other);
+				if (other < t && interior) {
+					continue;
 				}
+				int a = site(t, (i + 1) % 3), b = site(t, (i + 2) % 3);
+				out.visit(a, b, t, interior ? other : -1);
 			}
 		}
 	}

@@ -38,6 +38,7 @@ public final class Frontier {
 	private final double scale;
 	private final Envelope box;
 	private final Envelope finalClip;
+	private final boolean pointDual;
 	private CandidateGraph graph;
 	private final List<Edge> source;
 	private final double radius;
@@ -57,9 +58,9 @@ public final class Frontier {
 		scale = size == 0 ? 1 : Math.scalb(1.0, Math.getExponent(size));
 		Envelope rectangle = clip == null ? null
 				: new Envelope(local(new Vec(clip.getMinX(), clip.getMinY())).coordinate(), local(new Vec(clip.getMaxX(), clip.getMaxY())).coordinate());
-		boolean incremental = source == null && strategy == ConstructionStrategy.INCREMENTAL;
-		box = incremental ? null : rectangle;
-		finalClip = incremental ? rectangle : null;
+		pointDual = source == null && strategy == ConstructionStrategy.INCREMENTAL;
+		box = pointDual ? null : rectangle;
+		finalClip = pointDual ? rectangle : null;
 		Map<Vec, List<Site>> owners = new LinkedHashMap<>();
 		for (Site s : sites) {
 			if (s instanceof PointSite p) {
@@ -80,14 +81,17 @@ public final class Frontier {
 		if (points.size() != owners.size()) {
 			throw new VoronoiConstructionException("Normalization collapsed distinct input coordinates");
 		}
-		for (Vec p : points.keySet()) {
-			order.put(p, order.size());
+		if (source == null && (!pointDual || !walls.isEmpty())) {
+			for (Vec p : points.keySet()) {
+				order.put(p, order.size());
+			}
 		}
-		if (incremental) {
+		if (pointDual) {
 			pending.addAll(walls);
 			walls.clear();
+		} else if (source == null) {
+			graph = CandidateGraph.exhaustive(points.keySet(), walls);
 		}
-		graph = source == null ? CandidateGraph.discover(strategy, points.keySet(), walls) : null;
 	}
 
 	public boolean hasNextWall() {
@@ -234,12 +238,21 @@ public final class Frontier {
 	}
 
 	// Clip the published curves independently of incremental construction.
-	private void clip(Edge edge) {
+	private void clip(Edge edge, Map<Vertex, Vec> endpoints) {
 		Curve c = edge.curve();
 		Vec o = local(c.origin()), u = c.axis(), q = mul(c.quadratic(), scale);
 		double min = c.min() / scale, max = c.max() / scale;
 		Curve normalized = c instanceof Curve.Line ? new Curve.Line(o, u, min, max) : new Curve.Parabola(o, u, q, min, max);
-		clip(new Piece(normalized, edge.role(), incident(edge.forward()), incident(edge.reverse())), box);
+		Label left = incident(edge.forward()), right = incident(edge.reverse());
+		if (endpoints == null) {
+			clip(new Piece(normalized, edge.role(), left, right), box);
+		} else {
+			// Preserve shared point events through direct clipping, independently
+			// of the rounding of each incident curve's parameterization.
+			Vec start = edge.forward().source().map(v -> endpoints.computeIfAbsent(v, k -> local(k.point()))).orElse(null);
+			Vec end = edge.reverse().source().map(v -> endpoints.computeIfAbsent(v, k -> local(k.point()))).orElse(null);
+			clip(new Piece(normalized, edge.role(), left, right, start, end), box);
+		}
 	}
 
 	private void clip(Piece piece, Envelope bounds) {
@@ -270,10 +283,41 @@ public final class Frontier {
 		}
 	}
 
+	/** Dual events have shared endpoint objects. Rectangle contacts do not. */
+	public boolean sharedPointEvents() {
+		return pointDual || source != null && walls.isEmpty();
+	}
+
+	public boolean isPointEvent(Vec p) {
+		return pointDual || inside(p, box);
+	}
+
+	private void dualEdge(Vec a, Vec b, Vec start, Vec end) {
+		Vec origin = mul(add(a, b), .5), axis = normal(unit(sub(b, a)));
+		double lo = start == null ? Double.NEGATIVE_INFINITY : dot(sub(start, origin), axis);
+		double hi = end == null ? Double.POSITIVE_INFINITY : dot(sub(end, origin), axis);
+		if (lo >= hi) {
+			// A short span can disappear when projected far from the midpoint.
+			origin = start;
+			lo = 0;
+			hi = start.distance(end);
+			if (hi == 0) {
+				throw new VoronoiConstructionException("Distinct dual vertices round to the same coordinate");
+			}
+		}
+		Label left = new Label(points.get(a), Cell.Side.POINT), right = new Label(points.get(b), Cell.Side.POINT);
+		pieces.add(new Piece(new Curve.Line(origin, axis, lo, hi), BISECTOR, left, right, start, end));
+	}
+
 	public List<Piece> construct() {
 		if (source != null) {
-			source.forEach(this::clip);
+			Map<Vertex, Vec> endpoints = sharedPointEvents() ? new IdentityHashMap<>() : null;
+			source.forEach(edge -> clip(edge, endpoints));
 			boundary(box);
+			return pieces;
+		}
+		if (pointDual) {
+			new PointDual(List.copyOf(points.keySet())).emit(this::dualEdge);
 			return pieces;
 		}
 		trace(points.keySet(), walls, null);

@@ -21,6 +21,9 @@ final class Topology implements GraphView {
 	private final Map<Key, Set<HalfEdge>> byFeature = new HashMap<>();
 	private final Frontier frame;
 	private int nextCell;
+	// Dual endpoints are shared by identity, even when nearer than TOL.
+	private Map<Vec, Vertex> events;
+	private boolean seeding;
 
 	// Normalized coordinates. Unlike an insertion-only KD tree, buckets can
 	// forget retired vertices so a later cut cannot snap to a deleted event.
@@ -30,7 +33,13 @@ final class Topology implements GraphView {
 
 	Topology(Frontier frame) {
 		this.frame = frame;
+		seeding = frame.sharedPointEvents();
+		events = seeding ? new IdentityHashMap<>() : null;
 		replace(Set.of(), frame.construct());
+		seeding = false;
+		if (frame.hasNextWall() || !frame.needsClip()) {
+			events = null;
+		}
 	}
 
 	@Override
@@ -161,6 +170,19 @@ final class Topology implements GraphView {
 		if (p == null) {
 			return null;
 		}
+		if (events != null) {
+			Vertex shared = events.get(p);
+			if (shared != null) {
+				stars.add(shared);
+				return shared;
+			}
+			if (seeding && frame.isPointEvent(p)) {
+				Vertex v = register(p, bucket(p));
+				events.put(p, v);
+				stars.add(v);
+				return v;
+			}
+		}
 		Vec bin = bucket(p);
 		// Incident pieces often share an exact endpoint. Only a miss needs
 		// the tolerance search across neighboring buckets.
@@ -191,13 +213,18 @@ final class Topology implements GraphView {
 			}
 		}
 		if (nearest == null) {
-			nearest = new Vertex(frame.world(p));
-			vertices.add(nearest);
-			positions.put(nearest, p);
-			buckets.computeIfAbsent(bin, k -> new ArrayList<>()).add(nearest);
+			nearest = register(p, bin);
 		}
 		stars.add(nearest);
 		return nearest;
+	}
+
+	private Vertex register(Vec p, Vec bin) {
+		var v = new Vertex(frame.world(p));
+		vertices.add(v);
+		positions.put(v, p);
+		buckets.computeIfAbsent(bin, k -> new ArrayList<>()).add(v);
+		return v;
 	}
 
 	private void retire(Vertex v) {
@@ -215,6 +242,15 @@ final class Topology implements GraphView {
 		for (int i = 0; i < v.degree(); i++) {
 			HalfEdge h = v.outgoing(i);
 			HalfEdge in = h.twin(), next = null;
+			// A convex point cell has one outgoing edge at this event.
+			// The clockwise predecessor avoids a quadratic scan on large fans.
+			if (seeding) {
+				HalfEdge previous = v.outgoing(i == 0 ? v.degree() - 1 : i - 1);
+				if (previous != h && Objects.equals(labels.get(in), labels.get(previous))) {
+					in.link(previous);
+					continue;
+				}
+			}
 			double best = Double.POSITIVE_INFINITY;
 			for (int j = 0; j < v.degree(); j++) {
 				HalfEdge candidate = v.outgoing(j);

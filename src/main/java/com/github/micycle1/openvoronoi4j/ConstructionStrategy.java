@@ -6,7 +6,8 @@ package com.github.micycle1.openvoronoi4j;
  */
 public enum ConstructionStrategy {
 	/**
-	 * Build the point diagram, insert segments in place and clip once at the end.
+	 * Build the Delaunay dual of all points and endpoints, then insert segments
+	 * in place and clip once at the end.
 	 */
 	INCREMENTAL,
 	/**

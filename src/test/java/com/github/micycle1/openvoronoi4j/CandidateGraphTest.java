@@ -6,7 +6,7 @@ import static com.github.micycle1.openvoronoi4j.ConstructionStrategy.*;
 import java.util.*;
 import org.junit.jupiter.api.Test;
 import com.github.micycle1.openvoronoi4j.internal.construction.Frontier;
-import com.github.micycle1.openvoronoi4j.internal.discovery.CandidateGraph;
+import com.github.micycle1.openvoronoi4j.internal.discovery.PointDual;
 import com.github.micycle1.openvoronoi4j.internal.discovery.Key;
 
 class CandidateGraphTest {
@@ -92,20 +92,58 @@ class CandidateGraphTest {
 	}
 
 	@Test
-	void pointSeedPrunesAndStaysSymmetric() {
-		List<Vec> points = new ArrayList<>();
-		for (int i = 0; i < 100; i++) {
-			points.add(new Vec(i % 10, i / 10));
-		}
-		var graph = CandidateGraph.discover(INCREMENTAL, points, List.of());
-		int count = 0;
-		for (Vec point : points) {
-			for (var neighbor : graph.of(new Key.Point(point))) {
-				assertTrue(graph.of(neighbor).contains(new Key.Point(point)));
-				count++;
+	void cocircularFanSharesOneEventAcrossPermutations() {
+		var ring = new ArrayList<Vec>();
+		for (int x = -5; x <= 5; x++) {
+			for (int y = -5; y <= 5; y++) {
+				if (x * x + y * y == 25) {
+					ring.add(new Vec(x, y));
+				}
 			}
 		}
-		assertTrue(count >= 360 && count < 5000, "directed pairs " + count);
+		for (int seed = 0; seed < 8; seed++) {
+			Collections.shuffle(ring, new Random(seed));
+			Set<Vec> events = Collections.newSetFromMap(new IdentityHashMap<>());
+			Set<Set<Vec>> pairs = new HashSet<>();
+			new PointDual(ring).emit((a, b, start, end) -> {
+				assertTrue(pairs.add(Set.of(a, b)));
+				assertNotEquals(start == null, end == null);
+				events.add(start == null ? end : start);
+			});
+			assertEquals(ring.size(), pairs.size());
+			assertEquals(1, events.size());
+			assertEquals(new Vec(0, 0), events.iterator().next());
+		}
+	}
+
+	@Test
+	void nearCocircularEdgeSurvivesConstructionAndClipping() {
+		var builder = VoronoiDiagram.builder().options(new BuildOptions(24, 0, ValidationLevel.FULL, INCREMENTAL));
+		builder.addPoint(-1, -1);
+		builder.addPoint(1, -1);
+		builder.addPoint(1, 1 + 0x1p-46);
+		builder.addPoint(-1, 1);
+		var plane = builder.build();
+		for (var diagram : List.of(plane, plane.clipTo(StressTest.BOX), builder.clipTo(StressTest.BOX).build())) {
+			var shortEdges = diagram.bisectors().stream().filter(e -> e.curve().length() < 1e-13).toList();
+			assertEquals(1, shortEdges.size());
+			Edge edge = shortEdges.get(0);
+			assertTrue(edge.curve().length() > 0);
+			assertNotSame(edge.forward().source().orElseThrow(), edge.reverse().source().orElseThrow());
+			assertEquals(5, diagram.bisectors().size());
+		}
+	}
+
+	@Test
+	void collinearDualUsesOnlyConsecutiveSites() {
+		List<Vec> points = List.of(new Vec(4, -4), new Vec(-1, 1), new Vec(2, -2), new Vec(0, 0));
+		Set<Set<Vec>> pairs = new HashSet<>();
+		new PointDual(points).emit((a, b, start, end) -> {
+			assertNull(start);
+			assertNull(end);
+			assertTrue(pairs.add(Set.of(a, b)));
+		});
+		assertEquals(Set.of(Set.of(points.get(1), points.get(3)), Set.of(points.get(3), points.get(2)), Set.of(points.get(2), points.get(0))), pairs);
 	}
 
 	@Test
