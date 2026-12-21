@@ -31,6 +31,15 @@ import com.github.micycle1.openvoronoi4j.topology.Vertex;
  */
 public final class Frontier {
 	public record Label(Feature feature, Cell.Side side) {
+		@Override
+		public boolean equals(Object o) {
+			return this == o || o instanceof Label l && side == l.side && feature.equals(l.feature);
+		}
+
+		@Override
+		public int hashCode() {
+			return 31 * feature.hashCode() + side.ordinal();
+		}
 	}
 
 	public record Piece(Curve curve, Edge.Role role, Label left, Label right, Vec start, Vec end) {
@@ -43,6 +52,9 @@ public final class Frontier {
 	private final Map<SegmentSite, Wall> wallOf = new HashMap<>();
 	// Clipping and branch tracing run sequentially within this construction.
 	private final Cuts cuts = new Cuts();
+	// Competitors of the current branch other than its own generators.
+	private final List<Vec> rivals = new ArrayList<>();
+	private final List<Wall> rivalWalls = new ArrayList<>();
 	private List<Piece> pieces = new ArrayList<>();
 	private final Vec offset;
 	private final double scale;
@@ -499,6 +511,8 @@ public final class Frontier {
 		}
 
 		void events() {
+			rivals.clear();
+			rivalWalls.clear();
 			if (role == GENERATOR) {
 				cuts.add(0d);
 				cuts.add(wall.length());
@@ -509,6 +523,7 @@ public final class Frontier {
 				if (p.equals(focus) || p.equals(second) || (wall != null && wall.owns(p)) || (other != null && other.owns(p))) {
 					continue;
 				}
+				rivals.add(p);
 				if (focus != null) {
 					// A contact on the line through both foci never meets their bisector.
 					// The rounded axis would otherwise give a spurious root near 1e16.
@@ -522,6 +537,9 @@ public final class Frontier {
 				}
 			}
 			for (Wall w : competitors) {
+				if (w != wall && w != other) {
+					rivalWalls.add(w);
+				}
 				// A separator projects to its defining endpoint for its entire length.
 				// A rounded dot product can otherwise invent a cut near infinity.
 				if (role == FEATURE_TRANSITION && w == wall) {
@@ -562,23 +580,26 @@ public final class Frontier {
 				return false;
 			}
 			double r = wall != null ? Math.abs(wall.height(p)) : p.distance(focus);
-			for (Vec v : contacts) {
-				if (v.equals(focus) || v.equals(second) || (wall != null && wall.owns(v)) || (other != null && other.owns(v))) {
-					continue;
-				}
+			// The rival that wins one interval often wins the next. Try it first.
+			for (int i = 0; i < rivals.size(); i++) {
+				Vec v = rivals.get(i);
+				boolean wins;
 				if (focus != null) {
 					// Nearby foci can have identical rounded distances even on a parabola.
 					// Cancel their common quadratic term before comparing.
 					Vec d = sub(v, focus);
-					if (dot(sub(p, mul(add(v, focus), .5)), d) > 0) {
-						return false;
-					}
-				} else if (v.distance(p) < r) {
+					wins = dot(sub(p, mul(add(v, focus), .5)), d) > 0;
+				} else {
+					wins = closer(v, p, r);
+				}
+				if (wins) {
+					Collections.swap(rivals, 0, i);
 					return false;
 				}
 			}
-			for (Wall w : competitors) {
-				if (w != wall && w != other && w.interior(p)) {
+			for (int i = 0; i < rivalWalls.size(); i++) {
+				Wall w = rivalWalls.get(i);
+				if (w.interior(p)) {
 					if ((w.a().equals(focus) || w.b().equals(focus) || w.a().equals(second) || w.b().equals(second))
 							&& Math.min(w.along(p), w.length() - w.along(p)) > 128 * Math.ulp(Math.max(1, norm(p)))) {
 						return false;

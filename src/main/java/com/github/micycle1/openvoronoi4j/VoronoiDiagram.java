@@ -67,7 +67,8 @@ public final class VoronoiDiagram {
 	private final STRtree index;
 	private final NearestSiteIndex nearest;
 	private final SiteIndex ownership;
-	private final PointLocator locator;
+	// Built by the first call to locate. Many diagrams never need it.
+	private volatile PointLocator locator;
 	private final BuildOptions options;
 	private final BuildDiagnostics diagnostics;
 
@@ -120,7 +121,6 @@ public final class VoronoiDiagram {
 		features = result.features();
 		diagnostics = result.diagnostics();
 		ownership = new SiteIndex(cells);
-		locator = new PointLocator(this);
 		if (options.validation() != ValidationLevel.NONE) {
 			validate(options.validation()).throwIfInvalid();
 		}
@@ -327,7 +327,20 @@ public final class VoronoiDiagram {
 	 * @see #nearestSite(double, double)
 	 */
 	public Location locate(double x, double y) {
-		return locator.locate(x, y);
+		return locator().locate(x, y);
+	}
+
+	private PointLocator locator() {
+		var result = locator;
+		if (result == null) {
+			synchronized (this) {
+				result = locator;
+				if (result == null) {
+					locator = result = new PointLocator(this);
+				}
+			}
+		}
+		return result;
 	}
 
 	/**

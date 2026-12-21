@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.function.Predicate;
 
 import com.github.micycle1.openvoronoi4j.geometry.Vec;
+import com.github.micycle1.openvoronoi4j.internal.numeric.Vectors;
 import com.github.micycle1.openvoronoi4j.pocket.SpiralBuilder.TreePosition;
 
 /**
@@ -33,9 +34,11 @@ final class SpiralSpline {
 	private final double[] width;
 	// Change of unit tangent at each corner and unused step-over to its inner
 	// neighbour.
-	private final Vec[] turn;
+	private final double[] turnX, turnY;
 	private final double[] turnLength;
 	private final double[] slack;
+	// Path index of the matching corner one lap inward.
+	private final int[] inner;
 	private final double step;
 	private final double tolerance;
 
@@ -46,9 +49,11 @@ final class SpiralSpline {
 		int n = path.size();
 		arc = new double[n];
 		width = new double[n];
-		turn = new Vec[n];
+		turnX = new double[n];
+		turnY = new double[n];
 		turnLength = new double[n];
 		slack = new double[n];
+		inner = new int[n];
 		Vec previous = null;
 		double magnitude = SpiralBuilder.magnitude(path.get(0).point);
 		for (int i = 1; i < n; i++) {
@@ -56,13 +61,16 @@ final class SpiralSpline {
 			TreePosition b = path.get(i);
 			magnitude = Math.max(magnitude, SpiralBuilder.magnitude(b.point));
 			slack[i] = slack(b);
+			inner[i] = b.inner.index;
 			Vec delta = subtract(b.point, a.point);
 			double d = length(delta);
 			arc[i] = arc[i - 1] + d;
 			Vec tangent = new Vec(delta.x() / d, delta.y() / d);
 			if (previous != null) {
-				turn[i - 1] = subtract(tangent, previous);
-				turnLength[i - 1] = length(turn[i - 1]);
+				Vec turn = subtract(tangent, previous);
+				turnX[i - 1] = turn.x();
+				turnY[i - 1] = turn.y();
+				turnLength[i - 1] = length(turn);
 				// Full strength rounds an isolated hairpin by at most half a step.
 				width[i - 1] = Math.min(1.5 * step * strength, 2 * a.clearance);
 			}
@@ -81,12 +89,10 @@ final class SpiralSpline {
 			// supports to differ by twice the available slack, leaving room
 			// for overlapping bends. The segment test below checks the result.
 			for (int i = path.size() - 1; i > 0; i--) {
-				int inner = path.get(i).inner.index;
-				width[inner] = Math.min(width[inner], width[i] + 2 * slack[i]);
+				width[inner[i]] = Math.min(width[inner[i]], width[i] + 2 * slack[i]);
 			}
 			for (int i = 1; i < path.size(); i++) {
-				int inner = path.get(i).inner.index;
-				width[i] = Math.min(width[i], width[inner] + 2 * slack[i]);
+				width[i] = Math.min(width[i], width[inner[i]] + 2 * slack[i]);
 			}
 			taper();
 			Samples samples = sample();
@@ -154,11 +160,12 @@ final class SpiralSpline {
 		double length = arc[i] - arc[i - 1];
 		double span = (hi - lo) * length;
 		double error = 0;
-		for (int dir = -1; dir <= 1; dir += 2) {
+		// The bound only grows, so stop as soon as the interval must be split.
+		for (int dir = -1; dir <= 1 && error <= tolerance; dir += 2) {
 			int near = dir < 0 ? i - 1 : i;
 			double offset = (dir < 0 ? lo : 1 - hi) * length;
 			// Tapering orders the support endpoints on either side.
-			for (int k = near; k > 0 && k < width.length - 1; k += dir) {
+			for (int k = near; k > 0 && k < width.length - 1 && error <= tolerance; k += dir) {
 				double w = width[k];
 				double remaining = w - (Math.abs(arc[near] - arc[k]) + offset);
 				if (remaining <= 0) {
@@ -170,8 +177,8 @@ final class SpiralSpline {
 				double gap = Math.max(0, first + last - 2 * mid);
 				error += gap * turnLength[k];
 				double scale = dir < 0 ? last : first;
-				x += scale * turn[k].x();
-				y += scale * turn[k].y();
+				x += scale * turnX[k];
+				y += scale * turnY[k];
 			}
 		}
 		if (error <= tolerance) {
@@ -244,7 +251,7 @@ final class SpiralSpline {
 		int inner = samples.index[a], last = samples.index[b];
 		int i = start, j = inner;
 		double u = 0, v = 0;
-		if (outer.get(i).distance(samples.points.get(j)) > step + epsilon) {
+		if (Vectors.farther(outer.get(i), samples.points.get(j), step + epsilon)) {
 			return false;
 		}
 		// Merge the two sets of sample events. The fixed boundary and a
@@ -256,7 +263,7 @@ final class SpiralSpline {
 			Vec p = t == nextU ? outer.get(i + 1) : interpolate(outer.get(i), outer.get(i + 1), (t - u) / (nextU - u));
 			Vec q = j == last ? samples.points.get(j)
 					: t == nextV ? samples.points.get(j + 1) : interpolate(samples.points.get(j), samples.points.get(j + 1), (t - v) / (nextV - v));
-			if (p.distance(q) > step + epsilon) {
+			if (Vectors.farther(p, q, step + epsilon)) {
 				return false;
 			}
 			if (t == nextU) {

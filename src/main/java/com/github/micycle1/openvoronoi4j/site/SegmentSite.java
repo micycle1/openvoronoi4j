@@ -14,6 +14,12 @@ public record SegmentSite(SiteId id, Vec a, Vec b) implements Site {
 		}
 	}
 
+	/** Consistent with equality, which includes the identity. */
+	@Override
+	public int hashCode() {
+		return id.hashCode();
+	}
+
 	/** A fresh copy of the first endpoint in JTS coordinates. */
 	public Coordinate start() {
 		return a.coordinate();

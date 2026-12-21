@@ -61,11 +61,24 @@ public final class Vertex {
 	}
 
 	void sort() {
-		outgoing.sort(Comparator.comparingDouble(h -> {
+		if (outgoing.size() < 2) {
+			return;
+		}
+		// Evaluate each angle once rather than in every comparison.
+		var spokes = new Spoke[outgoing.size()];
+		for (int i = 0; i < spokes.length; i++) {
+			HalfEdge h = outgoing.get(i);
 			Curve c = h.edge().curve();
 			Vec d = h == h.edge().forward() ? c.tangent(c.min()) : mul(c.tangent(c.max()), -1);
-			return Math.atan2(d.y(), d.x());
-		}));
+			spokes[i] = new Spoke(h, Math.atan2(d.y(), d.x()));
+		}
+		Arrays.sort(spokes, Comparator.comparingDouble(Spoke::angle));
+		for (int i = 0; i < spokes.length; i++) {
+			outgoing.set(i, spokes[i].edge);
+		}
+	}
+
+	private record Spoke(HalfEdge edge, double angle) {
 	}
 
 	/**

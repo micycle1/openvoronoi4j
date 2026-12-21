@@ -121,6 +121,7 @@ public record MedialAxisPocket(List<Component> components) {
 			Vertex source = h.source().orElseThrow();
 			var from = new InscribedDisk(source.point(), source.clearance(), source.contacts());
 			Edge edge = h.edge();
+			var clearance = edge.clearance();
 			Vertex target = h.target().orElseThrow();
 			if (width(from, target.point(), target.clearance()) / limit > 1_000_000 - steps.size()) {
 				throw new IllegalArgumentException("More than a million advances. Increase the step-over.");
@@ -136,7 +137,7 @@ public record MedialAxisPocket(List<Component> components) {
 				double next = 1;
 				while (true) {
 					double t = AxisWalk.parameter(h, next);
-					if (width(from, edge.pointAt(t), edge.clearance(t)) <= limit) {
+					if (width(from, edge.pointAt(t), clearance.at(t)) <= limit) {
 						lo = next;
 					} else {
 						hi = next;
@@ -148,7 +149,7 @@ public record MedialAxisPocket(List<Component> components) {
 					next = mid;
 				}
 				double t = AxisWalk.parameter(h, lo);
-				var to = new InscribedDisk(edge.pointAt(t), edge.clearance(t), edge.contacts(t));
+				var to = new InscribedDisk(edge.pointAt(t), clearance.at(t), edge.contacts(t));
 				if (lo == u || to.center().equals(from.center()) && lo < 1) {
 					throw new IllegalArgumentException("Step-over below coordinate resolution");
 				}

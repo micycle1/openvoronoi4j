@@ -25,7 +25,7 @@ final class AxisWalk {
 						root = v;
 					}
 					// Touching rings may share a diagram vertex but their tips are separate.
-					if (v.clearance() > 0) {
+					if (outgoing.containsKey(v) || v.clearance() > 0) {
 						outgoing.computeIfAbsent(v, k -> new ArrayList<>()).add(direction);
 					}
 				}

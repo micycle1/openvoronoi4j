@@ -15,6 +15,17 @@ public record Wall(Vec a, Vec b, Vec u, Vec n, double length, SegmentSite site, 
 		this(a, b, u, normal(u), length, site, order);
 	}
 
+	// The remaining components are derived from the endpoints.
+	@Override
+	public boolean equals(Object o) {
+		return this == o || o instanceof Wall w && order == w.order && a.equals(w.a) && b.equals(w.b) && site.equals(w.site);
+	}
+
+	@Override
+	public int hashCode() {
+		return order;
+	}
+
 	public Wall reversed() {
 		return new Wall(b, a, site, order);
 	}

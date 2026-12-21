@@ -4,6 +4,11 @@ import com.github.micycle1.openvoronoi4j.geometry.Vec;
 
 /** Vector arithmetic for all geometry in the library. */
 public final class Vectors {
+	// Far wider than the few ulps by which squares and hypot can disagree.
+	private static final double MARGIN = 1e-12;
+	// Below this, squares lose relative precision to underflow.
+	private static final double MIN_FILTERED = 0x1p-450;
+
 	private Vectors() {
 	}
 
@@ -38,6 +43,36 @@ public final class Vectors {
 
 	public static double norm(Vec a) {
 		return Math.hypot(a.x(), a.y());
+	}
+
+	/** Same result as {@code a.distance(b) < r}, usually without the hypot. */
+	public static boolean closer(Vec a, Vec b, double r) {
+		double dx = a.x() - b.x(), dy = a.y() - b.y();
+		double d2 = dx * dx + dy * dy, r2 = r * r;
+		if (r > MIN_FILTERED) {
+			if (d2 < r2 * (1 - MARGIN)) {
+				return true;
+			}
+			if (d2 > r2 * (1 + MARGIN)) {
+				return false;
+			}
+		}
+		return Math.hypot(dx, dy) < r;
+	}
+
+	/** Same result as {@code a.distance(b) > r}, usually without the hypot. */
+	public static boolean farther(Vec a, Vec b, double r) {
+		double dx = a.x() - b.x(), dy = a.y() - b.y();
+		double d2 = dx * dx + dy * dy, r2 = r * r;
+		if (r > MIN_FILTERED) {
+			if (d2 > r2 * (1 + MARGIN)) {
+				return true;
+			}
+			if (d2 < r2 * (1 - MARGIN)) {
+				return false;
+			}
+		}
+		return Math.hypot(dx, dy) > r;
 	}
 
 	public static Vec unit(Vec a) {

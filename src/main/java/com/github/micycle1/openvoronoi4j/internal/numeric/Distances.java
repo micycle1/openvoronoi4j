@@ -36,6 +36,23 @@ public final class Distances {
 				if (a.x() == b.x()) {
 					return axis(p, a, b, p.y(), a.y(), b.y());
 				}
+				// Decide clear cases without the staged arithmetic. The sums round at
+				// most five times, so 16 units leaves a wide margin.
+				double dx = b.x() - a.x(), dy = b.y() - a.y();
+				double left = (p.x() - a.x()) * dx, right = (p.y() - a.y()) * dy;
+				double along = left + right, norm2 = dx * dx + dy * dy;
+				double bound = 0x1p-49 * (Math.abs(left) + Math.abs(right) + norm2);
+				if (bound >= Double.MIN_NORMAL && bound < Double.POSITIVE_INFINITY) {
+					if (along < -bound) {
+						return new Squared(p, a, null);
+					}
+					if (along - norm2 > bound) {
+						return new Squared(p, b, null);
+					}
+					if (along > bound && along - norm2 < -bound) {
+						return new Squared(p, a, b);
+					}
+				}
 				Exact.Poly dot = dot(p, a, b);
 				if (Exact.compare(dot, length(a, b)) >= 0) {
 					return new Squared(p, b, null);
@@ -95,6 +112,12 @@ public final class Distances {
 
 	/** Detect parallel supporting lines before normalizing their directions. */
 	public static boolean parallel(SegmentSite a, SegmentSite b) {
+		double left = (a.b().x() - a.a().x()) * (b.b().y() - b.a().y());
+		double right = (a.b().y() - a.a().y()) * (b.b().x() - b.a().x());
+		double bound = 0x1p-49 * (Math.abs(left) + Math.abs(right));
+		if (bound >= Double.MIN_NORMAL && Math.abs(left - right) > bound) {
+			return false;
+		}
 		return Exact.signum(new Exact.Poly() {
 			@Override
 			public <V> V eval(Exact.Arith<V> m) {

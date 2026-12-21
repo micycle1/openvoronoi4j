@@ -185,29 +185,38 @@ final class Topology implements GraphView {
 
 	private void connect(Vertex v) {
 		v.sort();
-		for (int i = 0; i < v.degree(); i++) {
+		Label[] outgoing = new Label[v.degree()];
+		for (int i = 0; i < outgoing.length; i++) {
+			outgoing[i] = labels.get(v.outgoing(i));
+		}
+		for (int i = 0; i < outgoing.length; i++) {
 			HalfEdge h = v.outgoing(i);
 			HalfEdge in = h.twin(), next = null;
+			Label label = labels.get(in);
 			// A convex point cell has one outgoing edge at this event.
 			// The clockwise predecessor avoids a quadratic scan on large fans.
 			if (seeding) {
-				HalfEdge previous = v.outgoing(i == 0 ? v.degree() - 1 : i - 1);
-				if (previous != h && Objects.equals(labels.get(in), labels.get(previous))) {
-					in.link(previous);
+				int previous = i == 0 ? outgoing.length - 1 : i - 1;
+				if (previous != i && Objects.equals(label, outgoing[previous])) {
+					in.link(v.outgoing(previous));
 					continue;
 				}
 			}
-			double best = Double.POSITIVE_INFINITY;
-			for (int j = 0; j < v.degree(); j++) {
-				HalfEdge candidate = v.outgoing(j);
-				if (candidate == h || !Objects.equals(labels.get(in), labels.get(candidate))) {
+			// Usually only one edge continues the cell. Angles just break ties.
+			double best = Double.NaN;
+			for (int j = 0; j < outgoing.length; j++) {
+				if (j == i || !Objects.equals(label, outgoing[j])) {
 					continue;
 				}
-				Vec a = direction(h), b = direction(candidate);
-				double turn = Math.atan2(cross(b, a), dot(a, b));
-				if (turn < 0) {
-					turn += 2 * Math.PI;
+				HalfEdge candidate = v.outgoing(j);
+				if (next == null) {
+					next = candidate;
+					continue;
 				}
+				if (Double.isNaN(best)) {
+					best = turn(h, next);
+				}
+				double turn = turn(h, candidate);
 				if (turn < best) {
 					best = turn;
 					next = candidate;
@@ -221,7 +230,13 @@ final class Topology implements GraphView {
 		}
 	}
 
-	private Vec direction(HalfEdge h) {
+	private static double turn(HalfEdge h, HalfEdge candidate) {
+		Vec a = direction(h), b = direction(candidate);
+		double turn = Math.atan2(cross(b, a), dot(a, b));
+		return turn < 0 ? turn + 2 * Math.PI : turn;
+	}
+
+	private static Vec direction(HalfEdge h) {
 		Curve c = h.edge().curve();
 		return h == h.edge().forward() ? c.tangent(c.min()) : mul(c.tangent(c.max()), -1);
 	}

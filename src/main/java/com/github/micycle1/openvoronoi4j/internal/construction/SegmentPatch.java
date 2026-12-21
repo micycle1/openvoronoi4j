@@ -78,7 +78,8 @@ public final class SegmentPatch implements CandidateGraph {
 			contacts.add(w.a());
 			contacts.add(w.b());
 		}
-		blockers = new Competitors(contacts, lines);
+		// Every new branch scans these in full.
+		blockers = new Competitors(List.copyOf(contacts), List.copyOf(lines));
 	}
 
 	private void pair(Key a, Key b) {

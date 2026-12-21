@@ -31,6 +31,12 @@ public sealed interface Feature permits Feature.Point, Feature.Segment {
 		public Point {
 			owners = List.copyOf(owners);
 		}
+
+		/** Distinct point features have distinct positions, so skip the owners. */
+		@Override
+		public int hashCode() {
+			return position.hashCode();
+		}
 	}
 
 	/** Interior of one directed segment. */
@@ -38,6 +44,11 @@ public sealed interface Feature permits Feature.Point, Feature.Segment {
 		@Override
 		public List<Site> owners() {
 			return List.of(site);
+		}
+
+		@Override
+		public int hashCode() {
+			return site.hashCode();
 		}
 	}
 }

@@ -2,10 +2,12 @@ package com.github.micycle1.openvoronoi4j.pocket;
 
 import java.util.*;
 
-import org.locationtech.jts.algorithm.Orientation;
+import org.locationtech.jts.algorithm.CGAlgorithmsDD;
 
+import com.github.micycle1.openvoronoi4j.clearance.ClearanceProfile;
 import com.github.micycle1.openvoronoi4j.geometry.Curve;
 import com.github.micycle1.openvoronoi4j.geometry.Vec;
+import com.github.micycle1.openvoronoi4j.internal.numeric.Vectors;
 import com.github.micycle1.openvoronoi4j.medialaxis.MedialComponent;
 import com.github.micycle1.openvoronoi4j.polygon.PolygonDiagram;
 import com.github.micycle1.openvoronoi4j.site.SegmentSite;
@@ -104,10 +106,11 @@ final class SpiralBuilder {
 			// Also bound the motion of each foot on the boundary. On a
 			// parabola equal parameter steps need not have equal length.
 			int n = Math.max(e.curve() instanceof Curve.Parabola ? 10 : 1, (int) Math.min(512, Math.ceil(e.length() / samplingLength)));
+			var clearance = e.clearance();
 			var prev = sample(h, 0);
 			for (int i = 1; i <= n; i++) {
 				var next = sample(h, (double) i / n);
-				parent = refine(h, parent, prev, next, 0);
+				parent = refine(h, clearance, parent, prev, next, 0);
 				prev = next;
 			}
 			nodes.put(end, parent);
@@ -126,15 +129,15 @@ final class SpiralBuilder {
 		return new Sample(u, p, e.firstFeature().contact(p), e.secondFeature().orElseThrow().contact(p));
 	}
 
-	private DiscreteNode refine(HalfEdge h, DiscreteNode parent, Sample a, Sample b, int depth) {
+	private DiscreteNode refine(HalfEdge h, ClearanceProfile clearance, DiscreteNode parent, Sample a, Sample b, int depth) {
 		double limit = samplingLength + epsilon;
 		if (a.point.distance(b.point) > limit || a.a.distance(b.a) > limit || a.b.distance(b.b) > limit) {
 			if (depth >= 16) {
 				throw new IllegalArgumentException("Unable to resolve medial samples at this step-over");
 			}
 			Sample mid = sample(h, (a.u + b.u) / 2);
-			var node = refine(h, parent, a, mid, depth + 1);
-			return refine(h, node, mid, b, depth + 1);
+			var node = refine(h, clearance, parent, a, mid, depth + 1);
+			return refine(h, clearance, node, mid, b, depth + 1);
 		}
 		DiscreteNode child;
 		if (b.u == 1) {
@@ -142,7 +145,7 @@ final class SpiralBuilder {
 		} else {
 			child = new DiscreteNode();
 			child.point = b.point;
-			child.clearance = h.edge().clearance(AxisWalk.parameter(h, b.u));
+			child.clearance = clearance.at(AxisWalk.parameter(h, b.u));
 			addTouchPoints(child.touchPoints, List.of(b.a, b.b));
 		}
 		return connectOrMerge(parent, child, h.edge());
@@ -465,10 +468,8 @@ final class SpiralBuilder {
 	// boxes over contiguous subchains to skip distant parts of the spiral.
 	private boolean hasCrossings(List<Vec> points) {
 		SegmentRange index = new SegmentRange(points, 0, points.size() - 1);
-		for (int i = 0; i + 1 < points.size(); i++) {
-			if (index.intersects(points, points.get(i), points.get(i + 1), i + 2, points.size() - 1)) {
-				return true;
-			}
+		if (index.crossesItself(points)) {
+			return true;
 		}
 		Vec end = points.get(points.size() - 1);
 
@@ -514,6 +515,34 @@ final class SpiralBuilder {
 			}
 		}
 
+		/** Whether any two nonadjacent segments of this subchain meet. */
+		boolean crossesItself(List<Vec> points) {
+			if (left != null) {
+				return left.crossesItself(points) || right.crossesItself(points) || left.crosses(points, right);
+			}
+			return crosses(points, this);
+		}
+
+		// Compare two subchains, this one first. Whole turns are rejected at once
+		// where their boxes are disjoint.
+		private boolean crosses(List<Vec> points, SegmentRange later) {
+			if (minX > later.maxX || maxX < later.minX || minY > later.maxY || maxY < later.minY) {
+				return false;
+			}
+			if (left != null && (later.left == null || end - start >= later.end - later.start)) {
+				return left.crosses(points, later) || right.crosses(points, later);
+			}
+			if (later.left != null) {
+				return crosses(points, later.left) || crosses(points, later.right);
+			}
+			for (int i = start; i < end; i++) {
+				if (later.intersects(points, points.get(i), points.get(i + 1), i + 2, later.end)) {
+					return true;
+				}
+			}
+			return false;
+		}
+
 		boolean intersects(List<Vec> points, Vec a, Vec b, int from, int to) {
 			if (end <= from || start >= to || Math.min(a.x(), b.x()) > maxX || Math.max(a.x(), b.x()) < minX || Math.min(a.y(), b.y()) > maxY
 					|| Math.max(a.y(), b.y()) < minY) {
@@ -535,7 +564,7 @@ final class SpiralBuilder {
 		}
 
 		private static int side(Vec a, Vec b, Vec p) {
-			return Orientation.index(a.coordinate(), b.coordinate(), p.coordinate());
+			return CGAlgorithmsDD.orientationIndex(a.x(), a.y(), b.x(), b.y(), p.x(), p.y());
 		}
 	}
 
@@ -559,7 +588,7 @@ final class SpiralBuilder {
 		List<TreePosition> out = new ArrayList<>();
 		for (List<TreePosition> lap : laps) {
 			for (TreePosition p : lap) {
-				if (out.isEmpty() || distance(out.get(out.size() - 1).point, p.point) > epsilon) {
+				if (out.isEmpty() || Vectors.farther(out.get(out.size() - 1).point, p.point, epsilon)) {
 					out.add(p);
 				}
 				p.index = out.size() - 1;
@@ -569,7 +598,7 @@ final class SpiralBuilder {
 	}
 
 	private void appendPoint(List<Vec> out, Vec p) {
-		if (out.isEmpty() || distance(out.get(out.size() - 1), p) > epsilon) {
+		if (out.isEmpty() || Vectors.farther(out.get(out.size() - 1), p, epsilon)) {
 			out.add(p);
 		}
 	}
