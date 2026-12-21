@@ -1,9 +1,18 @@
 package com.github.micycle1.openvoronoi4j;
 
+import java.util.Optional;
 import org.locationtech.jts.geom.*;
 
 public sealed interface Site permits PointSite, SegmentSite {
 	SiteId id();
+
+	/**
+	 * The tag given when the site was added, if any. Tags group sites, for example
+	 * all segments of one polygon; see {@link VoronoiDiagram#cellsTagged(Object)}.
+	 */
+	default Optional<Object> tag() {
+		return Optional.ofNullable(id().tag);
+	}
 
 	Vec closest(Vec p);
 

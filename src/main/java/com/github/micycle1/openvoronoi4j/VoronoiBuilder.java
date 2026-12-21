@@ -17,19 +17,40 @@ public final class VoronoiBuilder {
 	}
 
 	public SiteId addPoint(double x, double y) {
-		return points.computeIfAbsent(new Vec(x, y), p -> {
-			var id = new SiteId(sites.size());
-			sites.add(new PointSite(id, p));
-			return id;
+		return addPoint(x, y, null);
+	}
+
+	/**
+	 * Adds a point site with a grouping tag (may be null). Points at the same
+	 * position are merged, so adding one twice with unequal tags is rejected.
+	 */
+	public SiteId addPoint(double x, double y, Object tag) {
+		var id = points.computeIfAbsent(new Vec(x, y), p -> {
+			var created = new SiteId(sites.size(), tag);
+			sites.add(new PointSite(created, p));
+			return created;
 		});
+		if (!Objects.equals(id.tag, tag)) {
+			throw new IllegalArgumentException("Point (" + x + ", " + y + ") already added with tag " + id.tag);
+		}
+		return id;
 	}
 
 	public SiteId addPoint(Coordinate p) {
 		return addPoint(p.x, p.y);
 	}
 
+	public SiteId addPoint(Coordinate p, Object tag) {
+		return addPoint(p.x, p.y, tag);
+	}
+
 	public SiteId addSegment(double ax, double ay, double bx, double by) {
-		var id = new SiteId(sites.size());
+		return addSegment(ax, ay, bx, by, null);
+	}
+
+	/** Adds a segment site with a grouping tag (may be null). */
+	public SiteId addSegment(double ax, double ay, double bx, double by, Object tag) {
+		var id = new SiteId(sites.size(), tag);
 		sites.add(new SegmentSite(id, new Vec(ax, ay), new Vec(bx, by)));
 		return id;
 	}
@@ -38,21 +59,43 @@ public final class VoronoiBuilder {
 		return addSegment(a.x, a.y, b.x, b.y);
 	}
 
+	public SiteId addSegment(Coordinate a, Coordinate b, Object tag) {
+		return addSegment(a.x, a.y, b.x, b.y, tag);
+	}
+
 	public SiteId addSegment(LineSegment s) {
 		return addSegment(s.p0, s.p1);
 	}
 
+	public SiteId addSegment(LineSegment s, Object tag) {
+		return addSegment(s.p0, s.p1, tag);
+	}
+
 	public VoronoiBuilder addLineString(LineString line) {
+		return addLineString(line, null);
+	}
+
+	/** Adds each segment of the line, all with the same tag (may be null). */
+	public VoronoiBuilder addLineString(LineString line, Object tag) {
 		for (int i = 1; i < line.getNumPoints(); i++) {
-			addSegment(line.getCoordinateN(i - 1), line.getCoordinateN(i));
+			addSegment(line.getCoordinateN(i - 1), line.getCoordinateN(i), tag);
 		}
 		return this;
 	}
 
 	public VoronoiBuilder addBoundary(Polygon polygon) {
-		addLineString(polygon.getExteriorRing());
+		return addBoundary(polygon, null);
+	}
+
+	/**
+	 * Adds the shell and hole segments of the polygon, all with the same tag (may
+	 * be null). Tags group by {@code equals}; JTS geometries compare by shape, so
+	 * pass a distinct key per polygon if two can be identical.
+	 */
+	public VoronoiBuilder addBoundary(Polygon polygon, Object tag) {
+		addLineString(polygon.getExteriorRing(), tag);
 		for (int i = 0; i < polygon.getNumInteriorRing(); i++) {
-			addLineString(polygon.getInteriorRingN(i));
+			addLineString(polygon.getInteriorRingN(i), tag);
 		}
 		return this;
 	}

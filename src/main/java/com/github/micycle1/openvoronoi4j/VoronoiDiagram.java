@@ -14,6 +14,7 @@ public final class VoronoiDiagram {
 	private final Queries queries;
 	private final BuildOptions options;
 	private final Map<SiteId, List<Cell>> byOwner = new HashMap<>();
+	private final Map<Object, List<Cell>> byTag = new LinkedHashMap<>();
 	private final String fallback;
 	private final ConstructionStrategy constructionStrategy;
 
@@ -98,6 +99,11 @@ public final class VoronoiDiagram {
 			}
 		}
 		byOwner.replaceAll((key, value) -> List.copyOf(value));
+		for (Cell cell : cells) {
+			cell.owners().stream().map(s -> s.id().tag).filter(Objects::nonNull).distinct()
+					.forEach(tag -> byTag.computeIfAbsent(tag, k -> new ArrayList<>()).add(cell));
+		}
+		byTag.replaceAll((key, value) -> List.copyOf(value));
 		for (Vertex v : vertices) {
 			spatial.insert(new Envelope(v.position()), v);
 		}
@@ -129,8 +135,13 @@ public final class VoronoiDiagram {
 	 * ConstructionStrategy.INCREMENTAL and build once.
 	 */
 	public VoronoiDiagram withSegment(double ax, double ay, double bx, double by) {
+		return withSegment(ax, ay, bx, by, null);
+	}
+
+	/** As {@link #withSegment(double, double, double, double)}, with a tag. */
+	public VoronoiDiagram withSegment(double ax, double ay, double bx, double by, Object tag) {
 		Vec a = new Vec(ax, ay), b = new Vec(bx, by);
-		var segment = new SegmentSite(new SiteId(sites().size()), a, b);
+		var segment = new SegmentSite(new SiteId(sites().size(), tag), a, b);
 		boolean start = false, end = false;
 		for (Feature f : features) {
 			if (f instanceof Feature.Point p) {
@@ -183,6 +194,19 @@ public final class VoronoiDiagram {
 
 	public List<Cell> cellsOf(Feature f) {
 		return cells.stream().filter(c -> c.feature().equals(f)).toList();
+	}
+
+	/**
+	 * Cells owned by any site with this tag, each once. An endpoint cell shared
+	 * by sites with different tags appears under every one of those tags.
+	 */
+	public List<Cell> cellsTagged(Object tag) {
+		return byTag.getOrDefault(Objects.requireNonNull(tag), List.of());
+	}
+
+	/** Cells grouped by tag, in first-seen order. Untagged cells are left out. */
+	public Map<Object, List<Cell>> cellsByTag() {
+		return Collections.unmodifiableMap(byTag);
 	}
 
 	public List<Cell> cells() {
