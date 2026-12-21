@@ -1,7 +1,8 @@
 package com.github.micycle1.openvoronoi4j.internal.discovery;
 
 import java.util.*;
-import com.github.micycle1.openvoronoi4j.Vec;
+
+import com.github.micycle1.openvoronoi4j.geometry.Vec;
 
 /** Share the same linear storage across every pair and branch. */
 final class ExhaustiveCandidates implements CandidateGraph {

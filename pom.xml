@@ -4,6 +4,9 @@
 	<groupId>com.github.micycle1</groupId>
 	<artifactId>openvoronoi4j</artifactId>
 	<version>0.1</version>
+	<name>OpenVoronoi4J</name>
+	<description>Analytic planar Voronoi diagrams for points and finite segments with JTS interoperability.</description>
+	<url>https://github.com/micycle1/openvoronoi4j</url>
 	<properties>
 		<maven.compiler.release>17</maven.compiler.release>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>

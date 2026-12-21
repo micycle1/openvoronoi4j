@@ -1,10 +1,20 @@
 package com.github.micycle1.openvoronoi4j;
 
 import java.util.*;
+
 import org.locationtech.jts.algorithm.Orientation;
 import org.locationtech.jts.algorithm.RobustLineIntersector;
 import org.locationtech.jts.geom.*;
 import org.locationtech.jts.index.strtree.STRtree;
+
+import com.github.micycle1.openvoronoi4j.geometry.Vec;
+import com.github.micycle1.openvoronoi4j.query.NearestSite;
+import com.github.micycle1.openvoronoi4j.site.PointSite;
+import com.github.micycle1.openvoronoi4j.site.SegmentSite;
+import com.github.micycle1.openvoronoi4j.site.Site;
+import com.github.micycle1.openvoronoi4j.site.SiteId;
+import com.github.micycle1.openvoronoi4j.topology.Cell;
+import com.github.micycle1.openvoronoi4j.validation.ValidationLevel;
 
 /**
  * Builds a Voronoi diagram from points and straight line segments. Add the
@@ -40,6 +50,21 @@ import org.locationtech.jts.index.strtree.STRtree;
  * Start a new builder for an unrelated set of sites.
  */
 public final class VoronoiBuilder {
+	/** Starts an empty diagram on the whole plane. */
+	public VoronoiBuilder() {
+	}
+
+	VoronoiBuilder(List<Site> existing, Envelope clip, BuildOptions options) {
+		sites.addAll(existing);
+		for (Site site : existing) {
+			if (site instanceof PointSite p) {
+				points.put(p.point(), p.id());
+			}
+		}
+		this.clip = clip == null ? null : new Envelope(clip);
+		this.options = options;
+	}
+
 	private final List<Site> sites = new ArrayList<>();
 	private final Map<Vec, SiteId> points = new HashMap<>();
 	private Envelope clip;
@@ -86,8 +111,9 @@ public final class VoronoiBuilder {
 			sites.add(new PointSite(created, p));
 			return created;
 		});
-		if (!Objects.equals(id.tag, tag)) {
-			throw new IllegalArgumentException("Point (" + x + ", " + y + ") already added with tag " + id.tag);
+		Object previousTag = sites.get(id.index()).tag().orElse(null);
+		if (!Objects.equals(previousTag, tag)) {
+			throw new IllegalArgumentException("Point (" + x + ", " + y + ") already added with tag " + previousTag);
 		}
 		return id;
 	}
@@ -296,7 +322,7 @@ public final class VoronoiBuilder {
 		return new VoronoiDiagram(List.copyOf(sites), index, clip, options, null);
 	}
 
-	static void validateSegment(SegmentSite a, STRtree index) {
+	private static void validateSegment(SegmentSite a, STRtree index) {
 		var li = new RobustLineIntersector();
 		for (Object item : index.query(a.bounds())) {
 			if (item instanceof PointSite p) {
@@ -306,7 +332,7 @@ public final class VoronoiBuilder {
 				li.computeIntersection(p.position(), a.start(), a.end());
 			} else {
 				SegmentSite b = (SegmentSite) item;
-				if (b.id().order >= a.id().order) {
+				if (b.id().index() >= a.id().index()) {
 					continue;
 				}
 				li.computeIntersection(a.start(), a.end(), b.start(), b.end());

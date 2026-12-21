@@ -1,9 +1,12 @@
-package com.github.micycle1.openvoronoi4j;
+package com.github.micycle1.openvoronoi4j.geometry;
 
 import static com.github.micycle1.openvoronoi4j.internal.numeric.Vectors.*;
 
 import java.util.*;
+
 import org.locationtech.jts.geom.*;
+
+import com.github.micycle1.openvoronoi4j.topology.Edge;
 
 /**
  * The shape of a Voronoi edge, either a straight {@link Line} or a

@@ -1,7 +1,15 @@
 package com.github.micycle1.openvoronoi4j;
 
 import static org.junit.jupiter.api.Assertions.*;
+
 import org.junit.jupiter.api.Test;
+
+import com.github.micycle1.openvoronoi4j.geometry.Curve;
+import com.github.micycle1.openvoronoi4j.geometry.Vec;
+import com.github.micycle1.openvoronoi4j.query.Location;
+import com.github.micycle1.openvoronoi4j.site.Feature;
+import com.github.micycle1.openvoronoi4j.topology.Edge;
+import com.github.micycle1.openvoronoi4j.validation.ValidationLevel;
 
 class PrecisionTest {
 	@Test

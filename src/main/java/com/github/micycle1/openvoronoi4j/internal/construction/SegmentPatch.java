@@ -4,13 +4,19 @@ import static com.github.micycle1.openvoronoi4j.internal.numeric.Intervals.mid;
 import static com.github.micycle1.openvoronoi4j.internal.numeric.Vectors.*;
 
 import java.util.*;
-import com.github.micycle1.openvoronoi4j.*;
+
+import com.github.micycle1.openvoronoi4j.geometry.Curve;
+import com.github.micycle1.openvoronoi4j.geometry.Vec;
 import com.github.micycle1.openvoronoi4j.internal.construction.Frontier.Piece;
 import com.github.micycle1.openvoronoi4j.internal.discovery.CandidateGraph;
 import com.github.micycle1.openvoronoi4j.internal.discovery.Key;
 import com.github.micycle1.openvoronoi4j.internal.discovery.Wall;
 import com.github.micycle1.openvoronoi4j.internal.numeric.Distances;
 import com.github.micycle1.openvoronoi4j.internal.numeric.Roots;
+import com.github.micycle1.openvoronoi4j.site.Feature;
+import com.github.micycle1.openvoronoi4j.topology.Cell;
+import com.github.micycle1.openvoronoi4j.topology.Edge;
+import com.github.micycle1.openvoronoi4j.topology.HalfEdge;
 
 /**
  * Clip old bisectors during the conflict walk. Trace new branches and

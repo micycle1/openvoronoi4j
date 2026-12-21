@@ -3,8 +3,15 @@ package com.github.micycle1.openvoronoi4j;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.*;
+
 import org.junit.jupiter.api.Test;
 import org.locationtech.jts.geom.*;
+
+import com.github.micycle1.openvoronoi4j.geometry.Curve;
+import com.github.micycle1.openvoronoi4j.geometry.Vec;
+import com.github.micycle1.openvoronoi4j.query.Location;
+import com.github.micycle1.openvoronoi4j.query.NearestSite;
+import com.github.micycle1.openvoronoi4j.validation.ValidationLevel;
 
 class DiagramTest {
 	VoronoiBuilder builder = VoronoiDiagram.builder();

@@ -4,9 +4,14 @@ import static com.github.micycle1.openvoronoi4j.internal.construction.Frontier.*
 import static com.github.micycle1.openvoronoi4j.internal.numeric.Vectors.*;
 
 import java.util.*;
+
+import com.github.micycle1.openvoronoi4j.VoronoiConstructionException;
+import com.github.micycle1.openvoronoi4j.geometry.Curve;
+import com.github.micycle1.openvoronoi4j.geometry.Vec;
 import com.github.micycle1.openvoronoi4j.internal.discovery.Delaunay;
-import com.github.micycle1.openvoronoi4j.*;
 import com.github.micycle1.openvoronoi4j.internal.discovery.Wall;
+import com.github.micycle1.openvoronoi4j.site.Feature;
+import com.github.micycle1.openvoronoi4j.topology.Cell;
 
 /**
  * Beyond the last finite event a ray must be the outward normal through a hull

@@ -3,8 +3,10 @@ package com.github.micycle1.openvoronoi4j;
 import java.io.BufferedReader;
 import java.nio.file.*;
 import java.util.*;
+
 import com.github.micycle1.openvoronoi4j.internal.construction.Refine;
 import com.github.micycle1.openvoronoi4j.internal.numeric.Exact;
+import com.github.micycle1.openvoronoi4j.validation.ValidationLevel;
 
 /**
  * Command-line diagnostics for robustness work. Not a test. Run with the test

@@ -1,4 +1,4 @@
-package com.github.micycle1.openvoronoi4j;
+package com.github.micycle1.openvoronoi4j.validation;
 
 /** Cumulative checks for construction and explicit validation. */
 public enum ValidationLevel {

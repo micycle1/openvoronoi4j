@@ -1,6 +1,8 @@
-package com.github.micycle1.openvoronoi4j;
+package com.github.micycle1.openvoronoi4j.site;
 
 import java.util.List;
+
+import com.github.micycle1.openvoronoi4j.geometry.Vec;
 
 /**
  * Identifies the part of an input that is closest within a cell.
@@ -12,6 +14,14 @@ import java.util.List;
  * feature at B. Use {@link #owners()} to recover both inputs.
  */
 public sealed interface Feature permits Feature.Point, Feature.Segment {
+	/**
+	 * Closest point on this feature for a query in its cell or on the boundary.
+	 * A point feature always returns its own position, including shared endpoints.
+	 */
+	default Vec contact(Vec query) {
+		return this instanceof Point p ? p.position() : ((Segment) this).site().closest(query);
+	}
+
 	/** Sites that share this feature. */
 	List<Site> owners();
 

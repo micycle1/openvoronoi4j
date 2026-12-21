@@ -1,13 +1,23 @@
 package com.github.micycle1.openvoronoi4j;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.github.micycle1.openvoronoi4j.ConstructionStrategy.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.*;
+
 import org.junit.jupiter.api.Test;
+
+import com.github.micycle1.openvoronoi4j.geometry.Vec;
 import com.github.micycle1.openvoronoi4j.internal.construction.Frontier;
-import com.github.micycle1.openvoronoi4j.internal.discovery.PointDual;
 import com.github.micycle1.openvoronoi4j.internal.discovery.Key;
+import com.github.micycle1.openvoronoi4j.internal.discovery.PointDual;
+import com.github.micycle1.openvoronoi4j.site.Feature;
+import com.github.micycle1.openvoronoi4j.site.PointSite;
+import com.github.micycle1.openvoronoi4j.site.Site;
+import com.github.micycle1.openvoronoi4j.site.SiteId;
+import com.github.micycle1.openvoronoi4j.topology.Edge;
+import com.github.micycle1.openvoronoi4j.topology.TestTopology;
+import com.github.micycle1.openvoronoi4j.validation.ValidationLevel;
 
 class CandidateGraphTest {
 	private static VoronoiDiagram build(StressTest.Input input, ConstructionStrategy strategy, boolean bounded) {
@@ -25,7 +35,7 @@ class CandidateGraphTest {
 	// order.
 	private record Label(Vec point, List<Integer> owners) {
 		Label(Feature f) {
-			this(f instanceof Feature.Point p ? p.position() : null, f.owners().stream().map(s -> s.id().order).toList());
+			this(f instanceof Feature.Point p ? p.position() : null, f.owners().stream().map(s -> s.id().index()).toList());
 		}
 	}
 
@@ -155,7 +165,7 @@ class CandidateGraphTest {
 		List<Site> sites = new ArrayList<>();
 		points.forEach(v -> sites.add(new PointSite(new SiteId(sites.size()), v)));
 		var frame = new Frontier(sites, null, INCREMENTAL, 2, null);
-		var graph = new Topology(frame);
+		var graph = new TestTopology(frame);
 		int count = 0;
 		for (Vec point : points) {
 			for (var h : graph.incident(new Key.Point(frame.local(point)))) {

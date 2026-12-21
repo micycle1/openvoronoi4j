@@ -1,15 +1,29 @@
 package com.github.micycle1.openvoronoi4j.internal.construction;
 
-import static com.github.micycle1.openvoronoi4j.Edge.Role.*;
+
 import static com.github.micycle1.openvoronoi4j.internal.numeric.Intervals.mid;
 import static com.github.micycle1.openvoronoi4j.internal.numeric.Vectors.*;
+import static com.github.micycle1.openvoronoi4j.topology.Edge.Role.*;
 
 import java.util.*;
+
 import org.locationtech.jts.geom.Envelope;
-import com.github.micycle1.openvoronoi4j.*;
+
+import com.github.micycle1.openvoronoi4j.ConstructionStrategy;
+import com.github.micycle1.openvoronoi4j.VoronoiConstructionException;
+import com.github.micycle1.openvoronoi4j.geometry.Curve;
+import com.github.micycle1.openvoronoi4j.geometry.Vec;
 import com.github.micycle1.openvoronoi4j.internal.discovery.*;
 import com.github.micycle1.openvoronoi4j.internal.numeric.Exact;
 import com.github.micycle1.openvoronoi4j.internal.numeric.Roots;
+import com.github.micycle1.openvoronoi4j.site.Feature;
+import com.github.micycle1.openvoronoi4j.site.PointSite;
+import com.github.micycle1.openvoronoi4j.site.SegmentSite;
+import com.github.micycle1.openvoronoi4j.site.Site;
+import com.github.micycle1.openvoronoi4j.topology.Cell;
+import com.github.micycle1.openvoronoi4j.topology.Edge;
+import com.github.micycle1.openvoronoi4j.topology.HalfEdge;
+import com.github.micycle1.openvoronoi4j.topology.Vertex;
 
 /**
  * Analytic frontier in translated, scaled coordinates. Intersections with

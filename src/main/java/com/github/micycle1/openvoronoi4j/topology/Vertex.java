@@ -1,9 +1,15 @@
-package com.github.micycle1.openvoronoi4j;
+package com.github.micycle1.openvoronoi4j.topology;
 
 import static com.github.micycle1.openvoronoi4j.internal.numeric.Vectors.*;
 
 import java.util.*;
+
 import org.locationtech.jts.geom.Coordinate;
+
+import com.github.micycle1.openvoronoi4j.geometry.Curve;
+import com.github.micycle1.openvoronoi4j.geometry.Vec;
+import com.github.micycle1.openvoronoi4j.site.Feature;
+import com.github.micycle1.openvoronoi4j.site.Site;
 
 /** Finite junction of incident half-edges, including clip corners. */
 public final class Vertex {
@@ -54,7 +60,8 @@ public final class Vertex {
 		}));
 	}
 
-	int degree() {
+	/** Number of geometric edges meeting here, including clip and generator edges. */
+	public int degree() {
 		return outgoing.size();
 	}
 
@@ -65,6 +72,37 @@ public final class Vertex {
 	/** Half-edges starting here, ordered by outgoing tangent angle. */
 	public List<HalfEdge> outgoing() {
 		return List.copyOf(outgoing);
+	}
+
+	/** All edges in outgoing tangent order. */
+	public List<Edge> incidentEdges() {
+		return outgoing.stream().map(HalfEdge::edge).toList();
+	}
+
+	/** Only boundaries between competing features, in outgoing tangent order. */
+	public List<Edge> incidentBisectors() {
+		return incidentEdges().stream().filter(Edge::isBisector).toList();
+	}
+
+	/** Input sites owning incident cells, counting a shared site once. */
+	public List<Site> incidentSites() {
+		return cells().stream().flatMap(c -> c.owners().stream()).distinct().toList();
+	}
+
+	/** Distinct closest positions on the incident features. Shared endpoints count once. */
+	public List<Vec> contacts() {
+		// A segment and its endpoint feature meet on an endpoint normal.
+		// Use the endpoint exactly even when the rounded vertex projects
+		// a fraction of an ulp into the segment.
+		Map<Site, Vec> contacts = new LinkedHashMap<>();
+		for (Feature feature : incidentFeatures()) {
+			if (feature instanceof Feature.Point p) {
+				p.owners().forEach(s -> contacts.put(s, p.position()));
+			} else if (feature instanceof Feature.Segment segment) {
+				contacts.computeIfAbsent(segment.site(), s -> s.closest(point));
+			}
+		}
+		return contacts.values().stream().distinct().toList();
 	}
 
 	/** Distinct cells meeting at this vertex. */

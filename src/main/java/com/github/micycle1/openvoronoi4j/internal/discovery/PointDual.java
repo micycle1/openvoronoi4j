@@ -1,8 +1,10 @@
 package com.github.micycle1.openvoronoi4j.internal.discovery;
 
 import java.util.*;
+
 import org.locationtech.jts.geom.Triangle;
-import com.github.micycle1.openvoronoi4j.Vec;
+
+import com.github.micycle1.openvoronoi4j.geometry.Vec;
 
 /** Dual of the real triangles, with one shared endpoint object per empty circle. */
 public final class PointDual {

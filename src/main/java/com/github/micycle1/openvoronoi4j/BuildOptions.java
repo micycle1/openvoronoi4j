@@ -2,6 +2,8 @@ package com.github.micycle1.openvoronoi4j;
 
 import java.util.Objects;
 
+import com.github.micycle1.openvoronoi4j.validation.ValidationLevel;
+
 /**
  * Construction settings. Incremental builds may retry exhaustively on failure
  * when the input has at most {@code maxFallbackSites} sites. Set it to zero to

@@ -4,9 +4,40 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.lang.reflect.Modifier;
 import java.util.List;
+
 import org.junit.jupiter.api.Test;
 import org.locationtech.jts.geom.Envelope;
-import com.github.micycle1.openvoronoi4j.*;
+
+import com.github.micycle1.openvoronoi4j.BuildDiagnostics;
+import com.github.micycle1.openvoronoi4j.BuildOptions;
+import com.github.micycle1.openvoronoi4j.ConstructionStrategy;
+import com.github.micycle1.openvoronoi4j.VoronoiBuilder;
+import com.github.micycle1.openvoronoi4j.VoronoiConstructionException;
+import com.github.micycle1.openvoronoi4j.VoronoiDiagram;
+import com.github.micycle1.openvoronoi4j.clearance.ClearanceExtremum;
+import com.github.micycle1.openvoronoi4j.clearance.ClearanceIntersection;
+import com.github.micycle1.openvoronoi4j.clearance.ClearanceProfile;
+import com.github.micycle1.openvoronoi4j.geometry.ContactType;
+import com.github.micycle1.openvoronoi4j.geometry.Curve;
+import com.github.micycle1.openvoronoi4j.geometry.Projection;
+import com.github.micycle1.openvoronoi4j.geometry.Vec;
+import com.github.micycle1.openvoronoi4j.polygon.BoundarySegment;
+import com.github.micycle1.openvoronoi4j.polygon.PolygonDiagram;
+import com.github.micycle1.openvoronoi4j.query.Location;
+import com.github.micycle1.openvoronoi4j.query.NearestSite;
+import com.github.micycle1.openvoronoi4j.site.Feature;
+import com.github.micycle1.openvoronoi4j.site.PointSite;
+import com.github.micycle1.openvoronoi4j.site.SegmentSite;
+import com.github.micycle1.openvoronoi4j.site.Site;
+import com.github.micycle1.openvoronoi4j.site.SiteId;
+import com.github.micycle1.openvoronoi4j.topology.Boundary;
+import com.github.micycle1.openvoronoi4j.topology.Cell;
+import com.github.micycle1.openvoronoi4j.topology.CellId;
+import com.github.micycle1.openvoronoi4j.topology.Edge;
+import com.github.micycle1.openvoronoi4j.topology.HalfEdge;
+import com.github.micycle1.openvoronoi4j.topology.Vertex;
+import com.github.micycle1.openvoronoi4j.validation.ValidationLevel;
+import com.github.micycle1.openvoronoi4j.validation.ValidationReport;
 
 /** Exercise the API from outside the package that owns the mutable graph. */
 class PublishedDiagramTest {
@@ -15,6 +46,8 @@ class PublishedDiagramTest {
 		for (var type : List.of(VoronoiBuilder.class, VoronoiDiagram.class, BuildOptions.class, ConstructionStrategy.class,
 				Cell.class, CellId.class, Edge.class, HalfEdge.class, Vertex.class, ClearanceProfile.class, Curve.class,
 				Feature.class, Location.class, NearestSite.class, Site.class, SiteId.class, PointSite.class, SegmentSite.class,
+				BuildDiagnostics.class, Boundary.class, BoundarySegment.class, PolygonDiagram.class, Projection.class,
+				ContactType.class, ClearanceExtremum.class, ClearanceIntersection.class,
 				Vec.class, ValidationLevel.class, ValidationReport.class, VoronoiConstructionException.class)) {
 			checkSignatures(type);
 		}

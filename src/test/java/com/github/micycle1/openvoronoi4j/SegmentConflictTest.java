@@ -1,14 +1,29 @@
 package com.github.micycle1.openvoronoi4j;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.github.micycle1.openvoronoi4j.internal.numeric.Vectors.*;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.*;
+
 import org.junit.jupiter.api.Test;
 import org.locationtech.jts.geom.Envelope;
+
+import com.github.micycle1.openvoronoi4j.geometry.Curve;
+import com.github.micycle1.openvoronoi4j.geometry.Vec;
 import com.github.micycle1.openvoronoi4j.internal.construction.Frontier;
 import com.github.micycle1.openvoronoi4j.internal.construction.SegmentPatch;
 import com.github.micycle1.openvoronoi4j.internal.discovery.Wall;
+import com.github.micycle1.openvoronoi4j.query.Location;
+import com.github.micycle1.openvoronoi4j.site.Feature;
+import com.github.micycle1.openvoronoi4j.site.SegmentSite;
+import com.github.micycle1.openvoronoi4j.site.Site;
+import com.github.micycle1.openvoronoi4j.site.SiteId;
+import com.github.micycle1.openvoronoi4j.topology.Cell;
+import com.github.micycle1.openvoronoi4j.topology.Edge;
+import com.github.micycle1.openvoronoi4j.topology.HalfEdge;
+import com.github.micycle1.openvoronoi4j.topology.TestTopology;
+import com.github.micycle1.openvoronoi4j.topology.Vertex;
+import com.github.micycle1.openvoronoi4j.validation.ValidationLevel;
 
 /**
  * Compare every incremental edit, including its half-edge permutation, to a
@@ -22,7 +37,7 @@ class SegmentConflictTest {
 
 	private static Face face(HalfEdge h, int limit) {
 		return h.cell().map(c -> new Face(c.feature() instanceof Feature.Point p ? p.position() : null, c.side(),
-				c.owners().stream().map(s -> s.id().order).filter(i -> i < limit).toList())).orElse(null);
+				c.owners().stream().map(s -> s.id().index()).filter(i -> i < limit).toList())).orElse(null);
 	}
 
 	private static boolean near(double a, double b) {
@@ -118,7 +133,7 @@ class SegmentConflictTest {
 			sites.add(new SegmentSite(new SiteId(sites.size()), new Vec(s[0], s[1]), new Vec(s[2], s[3])));
 		}
 		var frame = new Frontier(sites, clip, ConstructionStrategy.INCREMENTAL, 2, null);
-		var graph = new Topology(frame);
+		var graph = new TestTopology(frame);
 		for (double[] s : in.segments()) {
 			try {
 				SegmentSite site = (SegmentSite) sites.get(graphSiteIndex++);
@@ -157,7 +172,7 @@ class SegmentConflictTest {
 		b.addSegment(-5, 2, 5, 2);
 		var expected = b.build();
 		var frame = new Frontier(expected.sites(), null, ConstructionStrategy.INCREMENTAL, 2, null);
-		var graph = new Topology(frame);
+		var graph = new TestTopology(frame);
 		var original = graph.edges.stream().map(graph::geometry)
 				.filter(e -> frame.world(e.curve().origin()).equals(new Vec(0, 0))).findFirst().orElseThrow();
 		graph.insertNext();
@@ -186,7 +201,7 @@ class SegmentConflictTest {
 		var s = new SegmentSite(b.addSegment(-5, 2, 5, 2), a, z);
 		// On y = 0, sqrt(x*x + 1) > 2 exactly outside [-sqrt(3), sqrt(3)].
 		var frame = new Frontier(before.sites(), null, ConstructionStrategy.EXHAUSTIVE, 2, null);
-		var graph = new Topology(frame);
+		var graph = new TestTopology(frame);
 		var piece = graph.edges.stream().map(graph::geometry).filter(e -> frame.world(e.curve().origin()).equals(new Vec(0, 0))).findFirst().orElseThrow();
 		assertEquals(2, SegmentPatch.conflictIntervals(frame, piece, new Wall(frame.local(a), frame.local(z), s, 0)));
 		var after = before.withSegment(-5, 2, 5, 2);
@@ -232,7 +247,7 @@ class SegmentConflictTest {
 		var b = in.builder().clipTo(StressTest.BOX).options(REFERENCE);
 		var reference = b.build();
 		var frame = new Frontier(reference.sites(), StressTest.BOX, ConstructionStrategy.INCREMENTAL, 2, null);
-		var graph = new Topology(frame);
+		var graph = new TestTopology(frame);
 		while (frame.hasNextWall()) {
 			graph.insertNext();
 		}
@@ -305,7 +320,7 @@ class SegmentConflictTest {
 		var reference = b.options(REFERENCE).build();
 		compare(reference, after);
 		var frame = new Frontier(reference.sites(), null, ConstructionStrategy.INCREMENTAL, 2, null);
-		var graph = new Topology(frame);
+		var graph = new TestTopology(frame);
 		var original = Set.copyOf(graph.edges);
 		var originalCells = Set.copyOf(graph.cells);
 		var originalVertices = Set.copyOf(graph.vertices);

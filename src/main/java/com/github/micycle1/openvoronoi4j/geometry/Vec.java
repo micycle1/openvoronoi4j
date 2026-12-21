@@ -1,4 +1,4 @@
-package com.github.micycle1.openvoronoi4j;
+package com.github.micycle1.openvoronoi4j.geometry;
 
 import org.locationtech.jts.geom.Coordinate;
 

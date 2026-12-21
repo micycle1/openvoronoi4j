@@ -1,9 +1,13 @@
 package com.github.micycle1.openvoronoi4j.internal.construction;
 
 import java.util.*;
-import com.github.micycle1.openvoronoi4j.*;
+
+import com.github.micycle1.openvoronoi4j.VoronoiConstructionException;
+import com.github.micycle1.openvoronoi4j.geometry.Curve;
+import com.github.micycle1.openvoronoi4j.geometry.Vec;
 import com.github.micycle1.openvoronoi4j.internal.construction.Frontier.Label;
 import com.github.micycle1.openvoronoi4j.internal.construction.Frontier.Piece;
+import com.github.micycle1.openvoronoi4j.topology.Edge;
 
 /**
  * Sew the boundary of an edit by balancing incoming and outgoing cell labels.

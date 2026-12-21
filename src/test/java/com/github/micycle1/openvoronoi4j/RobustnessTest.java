@@ -1,12 +1,22 @@
 package com.github.micycle1.openvoronoi4j;
 
-import static org.junit.jupiter.api.Assertions.*;
 import static com.github.micycle1.openvoronoi4j.internal.numeric.Intervals.mid;
+import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.*;
+
 import org.junit.jupiter.api.Test;
 import org.locationtech.jts.geom.*;
+
+import com.github.micycle1.openvoronoi4j.geometry.Curve;
+import com.github.micycle1.openvoronoi4j.geometry.Vec;
 import com.github.micycle1.openvoronoi4j.internal.construction.Frontier;
+import com.github.micycle1.openvoronoi4j.query.Location;
+import com.github.micycle1.openvoronoi4j.site.Site;
+import com.github.micycle1.openvoronoi4j.topology.Cell;
+import com.github.micycle1.openvoronoi4j.topology.Edge;
+import com.github.micycle1.openvoronoi4j.topology.TestTopology;
+import com.github.micycle1.openvoronoi4j.validation.ValidationLevel;
 
 class RobustnessTest {
 	private static final Envelope BOX = new Envelope(-2, 2, -2, 2);
@@ -206,7 +216,7 @@ class RobustnessTest {
 			var d = b.clipTo(BOX).build();
 			assertEquals(Optional.empty(), d.fallbackReason(), "fan " + k);
 			d.validate(ValidationLevel.FULL).throwIfInvalid();
-			var exhaustive = new Topology(new Frontier(d.sites(), BOX, ConstructionStrategy.EXHAUSTIVE, 2, null));
+			var exhaustive = new TestTopology(new Frontier(d.sites(), BOX, ConstructionStrategy.EXHAUSTIVE, 2, null));
 			assertEquals(exhaustive.cells.size(), d.cells().size(), "fan " + k);
 			assertEquals(exhaustive.edges.size(), d.edges().size(), "fan " + k);
 			assertEquals(exhaustive.vertices.size(), d.vertices().size(), "fan " + k);

@@ -1,7 +1,12 @@
-package com.github.micycle1.openvoronoi4j;
+package com.github.micycle1.openvoronoi4j.topology;
 
 import java.util.*;
+
 import org.locationtech.jts.geom.*;
+
+import com.github.micycle1.openvoronoi4j.geometry.Vec;
+import com.github.micycle1.openvoronoi4j.site.Feature;
+import com.github.micycle1.openvoronoi4j.site.Site;
 
 /**
  * A region where the same part of a point or segment is closest.
@@ -71,6 +76,37 @@ public final class Cell {
 	 */
 	public List<HalfEdge> halfEdges() {
 		return edges;
+	}
+
+	/** Geometric edges in the same order as {@link #halfEdges()}. */
+	public List<Edge> edges() {
+		return edges.stream().map(HalfEdge::edge).toList();
+	}
+
+	/**
+	 * Groups the directed edges into continuous walks. A cell covering the
+	 * entire plane has no boundaries. Each open walk starts at infinity.
+	 */
+	public List<Boundary> boundaries() {
+		var result = new ArrayList<Boundary>();
+		int start = 0;
+		for (int i = 0; i < edges.size(); i++) {
+			if (i + 1 == edges.size() || edges.get(i).next().orElse(null) != edges.get(i + 1)) {
+				result.add(new Boundary(edges.subList(start, i + 1)));
+				start = i + 1;
+			}
+		}
+		return List.copyOf(result);
+	}
+
+	/** True when the nearest feature is a point, including a segment endpoint. */
+	public boolean isPointCell() {
+		return feature instanceof Feature.Point;
+	}
+
+	/** True when the nearest feature is the interior of a segment. */
+	public boolean isSegmentCell() {
+		return feature instanceof Feature.Segment;
 	}
 
 	/** Distinct cells sharing an edge with this cell. */

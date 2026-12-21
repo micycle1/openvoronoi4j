@@ -3,8 +3,14 @@ package com.github.micycle1.openvoronoi4j;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.List;
+
 import org.junit.jupiter.api.Test;
+
+import com.github.micycle1.openvoronoi4j.geometry.Vec;
 import com.github.micycle1.openvoronoi4j.internal.numeric.Distances;
+import com.github.micycle1.openvoronoi4j.site.Feature;
+import com.github.micycle1.openvoronoi4j.site.SegmentSite;
+import com.github.micycle1.openvoronoi4j.site.SiteId;
 
 class AxisDistanceTest {
 	@Test

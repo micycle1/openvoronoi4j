@@ -4,7 +4,19 @@ import static com.github.micycle1.openvoronoi4j.internal.numeric.Intervals.mid;
 import static com.github.micycle1.openvoronoi4j.internal.numeric.Vectors.*;
 
 import java.util.*;
-import com.github.micycle1.openvoronoi4j.*;
+
+import com.github.micycle1.openvoronoi4j.VoronoiDiagram;
+import com.github.micycle1.openvoronoi4j.geometry.Curve;
+import com.github.micycle1.openvoronoi4j.geometry.Vec;
+import com.github.micycle1.openvoronoi4j.site.Feature;
+import com.github.micycle1.openvoronoi4j.site.SegmentSite;
+import com.github.micycle1.openvoronoi4j.site.Site;
+import com.github.micycle1.openvoronoi4j.topology.Cell;
+import com.github.micycle1.openvoronoi4j.topology.Edge;
+import com.github.micycle1.openvoronoi4j.topology.HalfEdge;
+import com.github.micycle1.openvoronoi4j.topology.Vertex;
+import com.github.micycle1.openvoronoi4j.validation.ValidationLevel;
+import com.github.micycle1.openvoronoi4j.validation.ValidationReport;
 
 public final class Validator {
 	private final List<ValidationReport.Issue> errors = new ArrayList<>();

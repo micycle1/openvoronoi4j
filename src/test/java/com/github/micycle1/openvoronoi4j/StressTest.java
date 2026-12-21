@@ -4,10 +4,17 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.*;
 import java.util.function.UnaryOperator;
+
 import org.junit.jupiter.api.Test;
 import org.locationtech.jts.algorithm.RobustLineIntersector;
 import org.locationtech.jts.geom.*;
+
+import com.github.micycle1.openvoronoi4j.geometry.Vec;
 import com.github.micycle1.openvoronoi4j.internal.construction.Frontier;
+import com.github.micycle1.openvoronoi4j.site.Site;
+import com.github.micycle1.openvoronoi4j.topology.Cell;
+import com.github.micycle1.openvoronoi4j.topology.TestTopology;
+import com.github.micycle1.openvoronoi4j.validation.ValidationLevel;
 
 /**
  * Seeded mixed inputs on a dyadic grid, so that dihedral transforms,
@@ -198,7 +205,7 @@ class StressTest {
 		var out = new TreeSet<Integer>();
 		for (Cell c : d.locate(x, y).cells()) {
 			for (Site s : c.owners()) {
-				out.add(s.id().order);
+				out.add(s.id().index());
 			}
 		}
 		return out;
@@ -218,7 +225,7 @@ class StressTest {
 		// adjacency at all. Small inputs only, since it is quadratic or worse.
 		if (bounded != null && bounded.sites().size() <= 40) {
 			try {
-				var exhaustive = new Topology(new Frontier(bounded.sites(), BOX, ConstructionStrategy.EXHAUSTIVE, 2, null));
+				var exhaustive = new TestTopology(new Frontier(bounded.sites(), BOX, ConstructionStrategy.EXHAUSTIVE, 2, null));
 				String shape = exhaustive.cells.size() + "c/" + exhaustive.edges.size() + "e/" + exhaustive.vertices.size() + "v";
 				if (!shape.equals(shape(bounded))) {
 					failures.add("exhaustive " + shape + " != auto " + shape(bounded));

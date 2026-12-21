@@ -9,19 +9,20 @@
  * geometries, including how to split segments at a junction.</li>
  * <li>{@link VoronoiDiagram} shows how to find the closest sites,
  * locate a point on a boundary and draw the bisectors.</li>
- * <li>{@link Cell} explains why one segment produces several regions.
- * Use {@link Cell#toPolygon(org.locationtech.jts.geom.GeometryFactory, double)}
+ * <li>{@link com.github.micycle1.openvoronoi4j.topology.Cell} explains why one segment produces several regions.
+ * Use {@link com.github.micycle1.openvoronoi4j.topology.Cell#toPolygon(org.locationtech.jts.geom.GeometryFactory, double)}
  * to export a bounded region as a JTS polygon.</li>
  * </ul>
  *
  * <h2>Choosing a boundary representation</h2>
  * Use {@link VoronoiDiagram#bisectors()} to draw each dividing line or
  * parabola once. To trace the outline of a particular cell, follow its
- * {@link Cell#halfEdges()}. Each {@link HalfEdge} gives a direction of
- * travel along an {@link Edge}. Its {@link Curve} describes the shape
+ * {@link com.github.micycle1.openvoronoi4j.topology.Cell#halfEdges()}. Each {@link com.github.micycle1.openvoronoi4j.topology.HalfEdge} gives a direction of
+ * travel along an {@link com.github.micycle1.openvoronoi4j.topology.Edge}. Its {@link com.github.micycle1.openvoronoi4j.geometry.Curve} describes the shape
  * to evaluate or sample.
  *
- * <p>The supported API lives in this package. Classes under
+ * <p>For polygon interiors, holes and source ring indices, start with
+ * {@link com.github.micycle1.openvoronoi4j.polygon.PolygonDiagram}. Classes under
  * {@code internal} may change independently.
  */
 package com.github.micycle1.openvoronoi4j;

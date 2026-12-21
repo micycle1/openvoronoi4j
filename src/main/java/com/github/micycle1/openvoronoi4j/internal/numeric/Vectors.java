@@ -1,6 +1,6 @@
 package com.github.micycle1.openvoronoi4j.internal.numeric;
 
-import com.github.micycle1.openvoronoi4j.Vec;
+import com.github.micycle1.openvoronoi4j.geometry.Vec;
 
 /** Vector arithmetic for all geometry in the library. */
 public final class Vectors {

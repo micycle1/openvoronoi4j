@@ -2,8 +2,8 @@ package com.github.micycle1.openvoronoi4j.internal.discovery;
 
 import static com.github.micycle1.openvoronoi4j.internal.numeric.Vectors.*;
 
-import com.github.micycle1.openvoronoi4j.SegmentSite;
-import com.github.micycle1.openvoronoi4j.Vec;
+import com.github.micycle1.openvoronoi4j.geometry.Vec;
+import com.github.micycle1.openvoronoi4j.site.SegmentSite;
 
 /** Normalized segment. Input order breaks ties at collinear continuations. */
 public record Wall(Vec a, Vec b, Vec u, Vec n, double length, SegmentSite site, int order) implements Key {

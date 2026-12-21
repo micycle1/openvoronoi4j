@@ -1,7 +1,8 @@
 package com.github.micycle1.openvoronoi4j.internal.construction;
 
 import java.util.*;
-import com.github.micycle1.openvoronoi4j.*;
+
+import com.github.micycle1.openvoronoi4j.geometry.Vec;
 import com.github.micycle1.openvoronoi4j.internal.discovery.Wall;
 import com.github.micycle1.openvoronoi4j.internal.numeric.Exact;
 

@@ -2,7 +2,15 @@ package com.github.micycle1.openvoronoi4j.internal.numeric;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
-import com.github.micycle1.openvoronoi4j.*;
+
+import com.github.micycle1.openvoronoi4j.geometry.ContactType;
+import com.github.micycle1.openvoronoi4j.geometry.Projection;
+import com.github.micycle1.openvoronoi4j.geometry.Vec;
+import com.github.micycle1.openvoronoi4j.query.NearestSite;
+import com.github.micycle1.openvoronoi4j.site.Feature;
+import com.github.micycle1.openvoronoi4j.site.PointSite;
+import com.github.micycle1.openvoronoi4j.site.SegmentSite;
+import com.github.micycle1.openvoronoi4j.site.Site;
 
 /**
  * Filtered comparisons shared by site queries and incremental conflict
@@ -85,14 +93,42 @@ public final class Distances {
 		}
 	}
 
+	/** Detect parallel supporting lines before normalizing their directions. */
+	public static boolean parallel(SegmentSite a, SegmentSite b) {
+		return Exact.signum(new Exact.Poly() {
+			@Override
+			public <V> V eval(Exact.Arith<V> m) {
+				return m.cross(Squared.diff(m, a.b().x(), a.a().x()), Squared.diff(m, a.b().y(), a.a().y()),
+						Squared.diff(m, b.b().x(), b.a().x()), Squared.diff(m, b.b().y(), b.a().y()));
+			}
+		}) == 0;
+	}
+
 	/** Null means the perpendicular foot lies strictly inside the segment. */
 	public static Vec endpoint(SegmentSite line, Vec p) {
 		var region = Squared.of(line, p);
 		return region.b == null ? region.a : null;
 	}
 
-	public static NearestSite project(SegmentSite line, Vec p) {
+	public static Projection projection(SegmentSite line, Vec p) {
 		Vec end = endpoint(line, p);
+		var nearest = project(line, p, end);
+		if (end != null) {
+			boolean start = end.equals(line.a());
+			return new Projection(end, nearest.distance(), start ? 0 : 1, start ? ContactType.START : ContactType.END);
+		}
+		// Use the input coordinates, since a rounded foot may coincide with an endpoint.
+		var dot = Squared.dot(p, line.a(), line.b()).eval(Exact.BIG);
+		var norm2 = Squared.length(line.a(), line.b()).eval(Exact.BIG);
+		double t = dot.divide(norm2, MathContext.DECIMAL128).doubleValue();
+		return new Projection(nearest.contact(), nearest.distance(), t, ContactType.INTERIOR);
+	}
+
+	public static NearestSite project(SegmentSite line, Vec p) {
+		return project(line, p, endpoint(line, p));
+	}
+
+	private static NearestSite project(SegmentSite line, Vec p, Vec end) {
 		if (end != null) {
 			return new NearestSite(line, end, p.distance(end));
 		}

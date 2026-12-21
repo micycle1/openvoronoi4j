@@ -3,9 +3,15 @@ package com.github.micycle1.openvoronoi4j;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.*;
+
 import org.junit.jupiter.api.Test;
 import org.locationtech.jts.geom.*;
 import org.locationtech.jts.operation.union.UnaryUnionOp;
+
+import com.github.micycle1.openvoronoi4j.site.Feature;
+import com.github.micycle1.openvoronoi4j.site.PointSite;
+import com.github.micycle1.openvoronoi4j.site.SegmentSite;
+import com.github.micycle1.openvoronoi4j.topology.Cell;
 
 class TagAndPolygonTest {
 	private static final GeometryFactory GF = new GeometryFactory();

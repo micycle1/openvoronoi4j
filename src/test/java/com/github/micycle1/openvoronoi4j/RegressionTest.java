@@ -7,8 +7,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
+
+import com.github.micycle1.openvoronoi4j.validation.ValidationLevel;
 
 /**
  * Inputs that once failed, stored as builder calls in

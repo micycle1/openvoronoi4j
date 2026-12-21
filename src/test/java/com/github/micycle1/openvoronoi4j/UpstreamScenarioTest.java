@@ -3,9 +3,14 @@ package com.github.micycle1.openvoronoi4j;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.*;
+
 import org.junit.jupiter.api.Test;
 import org.locationtech.jts.algorithm.construct.MaximumInscribedCircle;
 import org.locationtech.jts.geom.*;
+
+import com.github.micycle1.openvoronoi4j.geometry.Vec;
+import com.github.micycle1.openvoronoi4j.query.Location;
+import com.github.micycle1.openvoronoi4j.topology.Vertex;
 
 /**
  * Scenarios adapted from the C++ OpenVoronoi test suite (src/test): irregular

@@ -4,8 +4,10 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.math.BigDecimal;
 import java.util.Random;
+
 import org.junit.jupiter.api.Test;
-import com.github.micycle1.openvoronoi4j.Vec;
+
+import com.github.micycle1.openvoronoi4j.geometry.Vec;
 
 class ParallelTest {
 	private static BigDecimal diff(double a, double b) {
