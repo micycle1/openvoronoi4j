@@ -29,16 +29,22 @@ public final class SegmentPatch implements CandidateGraph {
 	final Set<Vec> points = new LinkedHashSet<>();
 	final Set<Wall> walls = new LinkedHashSet<>();
 	private final Map<Key, Set<Key>> pairs = new LinkedHashMap<>();
-	private final Competitors blockers;
+	private final Map<Key, Competitors> neighbors = new HashMap<>();
 
 	SegmentPatch(Frontier frame, GraphView topology, Wall s) {
 		inserted = s;
 		var reached = discover(frame, topology, s);
-		Set<Vec> contacts = new LinkedHashSet<>();
-		Set<Wall> lines = new LinkedHashSet<>();
-		lines.add(s);
 		for (Key key : reached) {
 			pair(s, key);
+			Set<Vec> contacts = new LinkedHashSet<>();
+			Set<Wall> lines = new LinkedHashSet<>();
+			lines.add(s);
+			if (key instanceof Wall w) {
+				lines.add(w);
+			} else if (key instanceof Key.Point p) {
+				// A point whose cell has no area is still the tip of its walls.
+				lines.addAll(frame.fan(p.position()));
+			}
 			// An unchanged neighbor can still terminate a new branch.
 			for (HalfEdge h : topology.incident(key)) {
 				Edge e = h.edge();
@@ -63,6 +69,11 @@ public final class SegmentPatch implements CandidateGraph {
 					pair(key, other);
 				}
 			}
+			for (Wall w : lines) {
+				contacts.add(w.a());
+				contacts.add(w.b());
+			}
+			neighbors.put(key, new Competitors(List.copyOf(contacts), List.copyOf(lines)));
 		}
 		for (Key key : pairs.keySet()) {
 			if (key instanceof Key.Point v) {
@@ -72,14 +83,6 @@ public final class SegmentPatch implements CandidateGraph {
 				walls.add(w);
 			}
 		}
-		contacts.addAll(points);
-		lines.addAll(walls);
-		for (Wall w : lines) {
-			contacts.add(w.a());
-			contacts.add(w.b());
-		}
-		// Every new branch scans these in full.
-		blockers = new Competitors(List.copyOf(contacts), List.copyOf(lines));
 	}
 
 	private void pair(Key a, Key b) {
@@ -92,9 +95,22 @@ public final class SegmentPatch implements CandidateGraph {
 		return pairs.get(key);
 	}
 
+	/**
+	 * The previous neighbors of either feature, and the inserted segment. They are
+	 * enough because they bound the previous cell: past the edge shared with a
+	 * neighbor, that neighbor stays at least as close as the feature itself.
+	 */
 	@Override
 	public Competitors competitors(Key a, Key b) {
-		return blockers;
+		if (a.equals(inserted) || b.equals(inserted)) {
+			return neighbors.get(a.equals(inserted) ? b : a);
+		}
+		Competitors left = neighbors.get(a), right = neighbors.get(b);
+		Set<Vec> contacts = new LinkedHashSet<>(left.points());
+		Set<Wall> lines = new LinkedHashSet<>(left.walls());
+		contacts.addAll(right.points());
+		lines.addAll(right.walls());
+		return new Competitors(contacts, lines);
 	}
 
 	/**
@@ -179,7 +195,7 @@ public final class SegmentPatch implements CandidateGraph {
 		Key first = frame.key(e.left().feature()), second = frame.key(e.right().feature());
 		Wall oldWall = first instanceof Wall u ? u : second instanceof Wall v ? v : null;
 		Vec focus = oldWall == null ? ((Key.Point) first).position() : null;
-		boolean fixedProjection = focus != null && Frontier.parallel(focus, ((Key.Point) second).position(), s.a(), s.b());
+		boolean fixedProjection = focus != null && frame.parallel(focus, ((Key.Point) second).position(), s);
 		if (!fixedProjection) {
 			cuts(c, s.a(), s.u(), ts);
 			cuts(c, s.b(), s.u(), ts);
@@ -202,7 +218,9 @@ public final class SegmentPatch implements CandidateGraph {
 			// Point-point bisector is linear. Compare squared distances.
 			Vec delta = sub(c.origin(), focus);
 			double a = dot(s.n(), c.axis()), b = s.height(c.origin());
-			Roots.solve(fixedProjection ? 0 : a * a - dot(c.axis(), c.axis()), 2 * (a * b - dot(c.axis(), delta)), b * b - dot(delta, delta), ts);
+			// Parallel to the foci, both quadratic terms and those of the origin cancel.
+			Roots.solve(fixedProjection ? 0 : a * a - dot(c.axis(), c.axis()), fixedProjection ? 2 * a * frame.offset(s, focus) : 2 * (a * b - dot(c.axis(), delta)),
+					b * b - dot(delta, delta), ts);
 		}
 		ts.add(c.max());
 		ts.sort();

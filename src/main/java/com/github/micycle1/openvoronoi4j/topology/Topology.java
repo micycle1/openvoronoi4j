@@ -11,6 +11,8 @@ import com.github.micycle1.openvoronoi4j.geometry.Vec;
 import com.github.micycle1.openvoronoi4j.internal.construction.Frontier;
 import com.github.micycle1.openvoronoi4j.internal.construction.GraphView;
 import com.github.micycle1.openvoronoi4j.internal.discovery.Key;
+import com.github.micycle1.openvoronoi4j.site.Feature;
+import com.github.micycle1.openvoronoi4j.site.SegmentSite;
 
 /**
  * Owned exclusively by a build. Its vertices, edges and cells become the
@@ -46,6 +48,16 @@ final class Topology implements GraphView {
 		return Collections.unmodifiableSet(byFeature.getOrDefault(feature, Set.of()));
 	}
 
+	@Override
+	public Collection<Edge> star(Vec vertex) {
+		Vertex v = events.get(vertex);
+		var edges = new ArrayList<Edge>(v.degree());
+		for (int i = 0; i < v.degree(); i++) {
+			edges.add(v.outgoing(i).edge());
+		}
+		return edges;
+	}
+
 	void insertNext() {
 		Edit edit = frame.nextPatch(this);
 		replace(edit.removed(), edit.added());
@@ -54,6 +66,9 @@ final class Topology implements GraphView {
 	int finish(int expansionLimit) {
 		while (frame.hasNextWall()) {
 			insertNext();
+		}
+		if (!frame.clipped()) {
+			requireCells();
 		}
 		if (!frame.needsClip()) {
 			return frame.certify(Collections.unmodifiableCollection(geometry.values()), expansionLimit);
@@ -65,6 +80,19 @@ final class Topology implements GraphView {
 		}
 		replace(edit.removed(), edit.added());
 		return 0;
+	}
+
+	// The cell of a point without walls always has positive area on the whole
+	// plane. Rounding must not remove it silently.
+	private void requireCells() {
+		if (edges.isEmpty()) {
+			return;
+		}
+		for (Feature feature : frame.features()) {
+			if (feature instanceof Feature.Point p && p.owners().stream().noneMatch(SegmentSite.class::isInstance) && incident(frame.key(p)).isEmpty()) {
+				throw new VoronoiConstructionException("No cell for point " + p.position());
+			}
+		}
 	}
 
 	private void replace(Set<Edge> removed, List<Piece> additions) {

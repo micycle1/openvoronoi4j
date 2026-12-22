@@ -11,6 +11,11 @@ public record Wall(Vec a, Vec b, Vec u, Vec n, double length, SegmentSite site, 
 		this(a, b, unit(sub(b, a)), a.distance(b), site, order);
 	}
 
+	/** @param u direction from a to b, possibly shared with similar walls */
+	public Wall(Vec a, Vec b, Vec u, SegmentSite site, int order) {
+		this(a, b, u, a.distance(b), site, order);
+	}
+
 	private Wall(Vec a, Vec b, Vec u, double length, SegmentSite site, int order) {
 		this(a, b, u, normal(u), length, site, order);
 	}
@@ -27,7 +32,7 @@ public record Wall(Vec a, Vec b, Vec u, Vec n, double length, SegmentSite site, 
 	}
 
 	public Wall reversed() {
-		return new Wall(b, a, site, order);
+		return new Wall(b, a, mul(u, -1), length, site, order);
 	}
 
 	public double along(Vec p) {

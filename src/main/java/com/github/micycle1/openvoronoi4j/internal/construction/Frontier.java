@@ -13,6 +13,8 @@ import com.github.micycle1.openvoronoi4j.VoronoiConstructionException;
 import com.github.micycle1.openvoronoi4j.geometry.Curve;
 import com.github.micycle1.openvoronoi4j.geometry.Vec;
 import com.github.micycle1.openvoronoi4j.internal.discovery.*;
+import com.github.micycle1.openvoronoi4j.internal.numeric.Directions;
+import com.github.micycle1.openvoronoi4j.internal.numeric.Distances;
 import com.github.micycle1.openvoronoi4j.internal.numeric.Exact;
 import com.github.micycle1.openvoronoi4j.internal.numeric.Roots;
 import com.github.micycle1.openvoronoi4j.site.Feature;
@@ -46,6 +48,8 @@ public final class Frontier {
 	}
 
 	private static final Vec ZERO = new Vec(0, 0), X = new Vec(1, 0), Y = new Vec(0, 1);
+	// Directions closer than this can be parallel up to rounding.
+	private static final double PARALLEL = 0x1p-40;
 	private final Map<Vec, Feature.Point> points = new LinkedHashMap<>();
 	private final List<Wall> walls = new ArrayList<>();
 	private final Map<Vec, Key.Point> pointOf = new HashMap<>();
@@ -62,6 +66,9 @@ public final class Frontier {
 	private final Envelope finalClip;
 	private final boolean pointDual;
 	private CandidateGraph graph;
+	// Shared by lines parallel up to rounding. Null if parallel means exactly so.
+	private final Directions directions;
+	private boolean contract;
 	private final List<Edge> source;
 	private final double radius;
 	// Exhaustive point branches independently construct the same sorted
@@ -72,6 +79,14 @@ public final class Frontier {
 	private final Map<Vec, List<Wall>> fans = new HashMap<>();
 
 	public Frontier(List<Site> sites, Envelope clip, ConstructionStrategy strategy, double radius, List<Edge> source) {
+		this(sites, clip, strategy, radius, source, false);
+	}
+
+	/**
+	 * @param rounded whether to treat lines parallel up to the rounding of the
+	 *                input as parallel
+	 */
+	public Frontier(List<Site> sites, Envelope clip, ConstructionStrategy strategy, double radius, List<Edge> source, boolean rounded) {
 		this.source = source;
 		this.radius = radius;
 		var extent = clip == null ? new Envelope() : new Envelope(clip);
@@ -98,6 +113,12 @@ public final class Frontier {
 		pointDual = source == null && strategy == ConstructionStrategy.INCREMENTAL;
 		box = pointDual ? null : rectangle;
 		finalClip = pointDual ? rectangle : null;
+		directions = rounded ? new Directions(offset, scale) : null;
+		if (rounded) {
+			// Long segments fix a direction best. Shorter ones adopt it.
+			sites.stream().filter(SegmentSite.class::isInstance).map(SegmentSite.class::cast).sorted(Comparator.comparingDouble(SegmentSite::length).reversed())
+					.forEach(l -> directions.of(local(l.a()), local(l.b())));
+		}
 		Map<Vec, List<Site>> owners = new LinkedHashMap<>();
 		for (Site s : sites) {
 			if (s instanceof PointSite p) {
@@ -106,7 +127,7 @@ public final class Frontier {
 			if (s instanceof SegmentSite l) {
 				owners.computeIfAbsent(l.a(), k -> new ArrayList<>()).add(s);
 				owners.computeIfAbsent(l.b(), k -> new ArrayList<>()).add(s);
-				walls.add(new Wall(local(l.a()), local(l.b()), l, walls.size()));
+				walls.add(new Wall(local(l.a()), local(l.b()), direction(local(l.a()), local(l.b())), l, walls.size()));
 				wallOf.put(l, walls.get(walls.size() - 1));
 			}
 		}
@@ -144,8 +165,38 @@ public final class Frontier {
 		return (x - (d + recovered)) + (recovered - offset) == 0;
 	}
 
+	/**
+	 * Merge vertices joined by an edge at rounding level from here on. A build that
+	 * fails without this can restart with it.
+	 */
+	public void contractNegligible() {
+		contract = true;
+	}
+
+	public boolean contractsNegligible() {
+		return contract;
+	}
+
 	public boolean hasNextWall() {
 		return !pending.isEmpty();
+	}
+
+	boolean isSite(Vec p) {
+		return points.containsKey(p);
+	}
+
+	private Vec direction(Vec a, Vec b) {
+		return directions == null ? unit(sub(b, a)) : directions.of(a, b);
+	}
+
+	boolean parallel(Vec a, Vec b, Wall w) {
+		return directions == null ? parallel(a, b, w.a(), w.b()) : Directions.parallel(directions.of(a, b), w.u());
+	}
+
+	/** Height of a point above a wall, exactly zero if collinear. */
+	double offset(Wall w, Vec p) {
+		double h = w.height(p);
+		return Math.abs(h) <= 0x1p-30 * w.a().distance(p) && parallel(w.a(), p, w) ? 0 : h;
 	}
 
 	List<Wall> fan(Vec endpoint) {
@@ -171,8 +222,13 @@ public final class Frontier {
 		for (Edge edge : patch.removed) {
 			events.remove(topology.geometry(edge));
 		}
-		events.join(pieces);
+		events.join(topology, patch.removed, pieces);
 		return new Edit(patch.removed, pieces);
+	}
+
+	/** Whether construct() already returned a clipped diagram. */
+	public boolean clipped() {
+		return box != null;
 	}
 
 	public boolean needsClip() {
@@ -223,7 +279,7 @@ public final class Frontier {
 		if (box != null) {
 			return 0; // Exhaustive reconstruction already clipped the diagram.
 		}
-		double extent = new Exterior().verify(points, walls, edges);
+		double extent = new Exterior(directions).verify(points, walls, edges);
 		int expansions = 0;
 		for (double window = radius; window <= extent; window *= 4) {
 			if (expansions == limit) {
@@ -350,7 +406,7 @@ public final class Frontier {
 	}
 
 	private void dualEdge(Vec a, Vec b, Vec start, Vec end) {
-		Vec origin = mul(add(a, b), .5), axis = normal(unit(sub(b, a)));
+		Vec origin = mul(add(a, b), .5), axis = normal(direction(a, b));
 		double lo = start == null ? Double.NEGATIVE_INFINITY : dot(sub(start, origin), axis);
 		double hi = end == null ? Double.POSITIVE_INFINITY : dot(sub(end, origin), axis);
 		if (lo >= hi) {
@@ -374,12 +430,12 @@ public final class Frontier {
 			return pieces;
 		}
 		if (pointDual) {
-			new PointDual(List.copyOf(points.keySet())).emit(this::dualEdge);
+			new PointDual(List.copyOf(points.keySet()), directions).emit(this::dualEdge);
 			return pieces;
 		}
 		trace(points.keySet(), walls, null);
 		if (!walls.isEmpty()) {
-			new Events(this).join(pieces);
+			new Events(this).join(null, Set.of(), pieces);
 		}
 		if (box != null) {
 			List<Piece> plane = pieces;
@@ -399,7 +455,7 @@ public final class Frontier {
 					continue;
 				}
 				Vec b = point.position();
-				new Branch(mul(add(p, b), .5), normal(unit(sub(b, p))), ZERO, p, b, null, null, BISECTOR).trace();
+				new Branch(mul(add(p, b), .5), normal(direction(p, b)), ZERO, p, b, null, null, BISECTOR).trace();
 			}
 		}
 		for (Wall w : lines) {
@@ -438,7 +494,7 @@ public final class Frontier {
 					// stays inactive under the old direction, as for exactly collinear
 					// walls, which are skipped above.
 					Vec axis = normal(unit(n));
-					if (norm(n) < .0625 && norm(n) > 0x1p-40) {
+					if (norm(n) < .0625 && norm(n) > PARALLEL) {
 						Vec m = add(w.n(), mul(v.n(), sign));
 						axis = mul(unit(m), Math.signum(dot(m, axis)));
 					}
@@ -506,6 +562,11 @@ public final class Frontier {
 			return new Poly(dot(sub(o, p), n), dot(u, n), dot(q, n));
 		}
 
+		/** Whether ab is perpendicular to an axis up to rounding. */
+		boolean level(Vec axis, Vec a, Vec b) {
+			return directions != null && Math.abs(dot(axis, sub(b, a))) <= 0x1p-30 * a.distance(b) && dot(axis, direction(a, b)) == 0;
+		}
+
 		Poly distance2(Vec p) {
 			return projection(p, X).squareLinear().plus(projection(p, Y).squareLinear());
 		}
@@ -525,13 +586,14 @@ public final class Frontier {
 				}
 				rivals.add(p);
 				if (focus != null) {
-					// A contact on the line through both foci never meets their bisector.
-					// The rounded axis would otherwise give a spurious root near 1e16.
-					if (second != null && Delaunay.orient(focus.x(), focus.y(), second.x(), second.y(), p.x(), p.y()) == 0) {
-						continue;
-					}
 					// Squared point distances cancel to an affine equation in x and y.
-					projection(mul(add(p, focus), .5), sub(p, focus)).roots(cuts);
+					Vec d = sub(p, focus);
+					Poly g = projection(mul(add(p, focus), .5), d);
+					// A contact level with the curve gives a coefficient of zero, for
+					// instance on the line through both foci. Its rounded value would
+					// otherwise give a spurious root near 1e16.
+					boolean linear = level(u, focus, p) || second != null && parallel(focus, p, focus, second), quadratic = wall != null && level(wall.n(), focus, p);
+					new Poly(g.c, linear ? 0 : g.b, quadratic ? 0 : g.a).roots(cuts);
 				} else {
 					distance2(p).minus(radius.squareLinear()).roots(cuts);
 				}
@@ -547,7 +609,7 @@ public final class Frontier {
 				}
 				// A wall exactly parallel to the foci is perpendicular to their bisector.
 				// Its projection status is then constant and its distance is affine in t.
-				boolean perpendicular = second != null && parallel(focus, second, w.a(), w.b());
+				boolean perpendicular = second != null && parallel(focus, second, w);
 				if (!perpendicular) {
 					projection(w.a(), w.u()).roots(cuts);
 					projection(w.b(), w.u()).roots(cuts);
@@ -561,7 +623,7 @@ public final class Frontier {
 					h.plus(radius).roots(cuts);
 				} else {
 					Poly g = distance2(focus).minus(h.squareLinear());
-					(perpendicular ? new Poly(g.c, g.b, 0) : g).roots(cuts);
+					(perpendicular ? new Poly(g.c, -2 * dot(u, w.n()) * offset(w, focus), 0) : g).roots(cuts);
 				}
 			}
 			if (role == FEATURE_TRANSITION) {
@@ -599,17 +661,33 @@ public final class Frontier {
 			}
 			for (int i = 0; i < rivalWalls.size(); i++) {
 				Wall w = rivalWalls.get(i);
+				if (role == FEATURE_TRANSITION && w.owns(focus) && parallel(w.a(), w.b(), wall)) {
+					continue; // both end exactly here
+				}
 				if (w.interior(p)) {
 					if ((w.a().equals(focus) || w.b().equals(focus) || w.a().equals(second) || w.b().equals(second))
 							&& Math.min(w.along(p), w.length() - w.along(p)) > 128 * Math.ulp(Math.max(1, norm(p)))) {
 						return false;
 					}
-					if (Math.abs(w.height(p)) < r) {
+					if (nearer(w, p, r)) {
 						return false;
 					}
 				}
 			}
 			return true;
+		}
+
+		// Far outside the input, the heights of nearly parallel walls differ by less
+		// than the rounding of their normals, which would cut a ray short. Compare
+		// such ties exactly. Spokes of one hub have no gap between them to preserve.
+		boolean nearer(Wall w, Vec p, double r) {
+			double h = Math.abs(w.height(p));
+			if (wall == null || Math.abs(cross(wall.u(), w.u())) > PARALLEL || w.owns(wall.a()) || w.owns(wall.b())
+					|| Math.abs(h - r) > 64 * Math.ulp(Math.max(1, norm(p)))) {
+				return h < r;
+			}
+			Feature second = other != null ? new Feature.Segment(other.site()) : points.get(focus);
+			return Distances.closerThanBoth(world(p), w.site(), new Feature.Segment(wall.site()), second);
 		}
 
 		// A point bisector is the intersection of affine half-lines. Use the original
@@ -710,8 +788,7 @@ public final class Frontier {
 						for (Wall w : competitors) {
 							if (w != wall && w.owns(focus)) {
 								Vec into = w.a().equals(focus) ? w.u() : mul(w.u(), -1);
-								if (dot(inside, into) < 0 && org.locationtech.jts.algorithm.Orientation.index(wall.a().coordinate(), wall.b().coordinate(),
-										(w.a().equals(focus) ? w.b() : w.a()).coordinate()) == 0) {
+								if (dot(inside, into) < 0 && parallel(w.a(), w.b(), wall)) {
 									endpoint = side(w, p);
 								}
 							}

@@ -34,6 +34,21 @@ public final class Validator {
 		errors.add(new ValidationReport.Issue(code, message, ids));
 	}
 
+	/**
+	 * Whether an edge's curve starts at the source of a half-edge, up to rounding.
+	 *
+	 * @param scale size of the input extent
+	 */
+	public static boolean attached(HalfEdge h, double scale) {
+		Curve c = h.edge().curve();
+		double t = h == h.edge().forward() ? c.min() : c.max();
+		if (!Double.isFinite(t)) {
+			return true;
+		}
+		Vec q = c.at(t);
+		return h.source().isPresent() && h.source().get().point().distance(q) <= 1024 * Math.ulp(Math.max(scale, norm(q)));
+	}
+
 	private void incidence(HalfEdge h) {
 		if (h.twin().twin() != h || h.source().isPresent() != h.previous().isPresent() || h.target().isPresent() != h.next().isPresent()
 				|| reached.contains(h) != h.cell().isPresent()) {
@@ -112,13 +127,8 @@ public final class Validator {
 				continue;
 			}
 			for (HalfEdge h : List.of(edge.forward(), edge.reverse())) {
-				double t = h == edge.forward() ? c.min() : c.max();
-				if (!Double.isFinite(t)) {
-					continue;
-				}
-				Vec q = c.at(t);
-				if (h.source().isEmpty() || h.source().get().point().distance(q) > 1024 * Math.ulp(Math.max(scale, norm(q)))) {
-					error("ENDPOINT", "Curve misses vertex at " + q, edge.cells());
+				if (!attached(h, scale)) {
+					error("ENDPOINT", "Curve misses vertex at " + c.at(h == edge.forward() ? c.min() : c.max()), edge.cells());
 				}
 			}
 			double m = mid(c.min(), c.max());

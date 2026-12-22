@@ -10,6 +10,7 @@ import com.github.micycle1.openvoronoi4j.geometry.Curve;
 import com.github.micycle1.openvoronoi4j.geometry.Vec;
 import com.github.micycle1.openvoronoi4j.internal.discovery.Delaunay;
 import com.github.micycle1.openvoronoi4j.internal.discovery.Wall;
+import com.github.micycle1.openvoronoi4j.internal.numeric.Directions;
 import com.github.micycle1.openvoronoi4j.site.Feature;
 import com.github.micycle1.openvoronoi4j.topology.Cell;
 
@@ -27,11 +28,20 @@ final class Exterior {
 
 	private final Map<Crossing, Ray> expected = new HashMap<>();
 
-	private static int turn(Vec a, Vec b, Vec c) {
+	private final Directions directions;
+
+	Exterior(Directions directions) {
+		this.directions = directions;
+	}
+
+	private int turn(Vec a, Vec b, Vec c) {
+		if (directions != null && Directions.parallel(directions.of(a, b), directions.of(b, c))) {
+			return 0;
+		}
 		return Delaunay.orient(a.x(), a.y(), b.x(), b.y(), c.x(), c.y());
 	}
 
-	private static void append(List<Vec> chain, Vec p) {
+	private void append(List<Vec> chain, Vec p) {
 		int n = chain.size();
 		while (n > 1 && turn(chain.get(n - 2), chain.get(n - 1), p) < 0) {
 			chain.remove(--n);
@@ -65,7 +75,7 @@ final class Exterior {
 		for (int i = 0; i < n; i++) {
 			Vec a = hull.get(i), b = hull.get((i + 1) % n);
 			Vec prev = hull.get((i + n - 1) % n), next = hull.get((i + 2) % n);
-			Vec direction = normal(unit(sub(a, b)));
+			Vec direction = normal(directions == null ? unit(sub(a, b)) : directions.of(b, a));
 			Label first = new Label(points.get(a), Cell.Side.POINT), last = new Label(points.get(b), Cell.Side.POINT);
 			Wall w = segments.get(Set.of(a, b));
 			if (w == null) {
