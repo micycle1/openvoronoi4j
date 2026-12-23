@@ -25,7 +25,7 @@ public sealed interface Curve permits Curve.Line, Curve.Parabola {
 	/** Reference position at parameter zero, possibly outside the interval. */
 	Vec origin();
 
-	/** Unit direction of increasing parameter at zero. */
+	/** Unit direction along which the parameter is measured. */
 	Vec axis();
 
 	/** Lower bound, possibly negative infinity. */
@@ -40,16 +40,16 @@ public sealed interface Curve permits Curve.Line, Curve.Parabola {
 	}
 
 	/**
-	 * Evaluates origin + axis * t + quadratic * t² without clamping to the edge.
+	 * Evaluates origin + tangent(0) * t + quadratic * t² without clamping to the edge.
 	 */
 	default Vec at(double t) {
-		return evaluate(origin(), axis(), quadratic(), t);
+		return evaluate(origin(), this instanceof Parabola p && p.shift != 0 ? tangent(0) : axis(), quadratic(), t);
 	}
 
 	/** Derivative with respect to t, generally non-unit on parabolas. */
 	default Vec tangent(double t) {
 		Vec u = axis(), q = quadratic();
-		double s = 2 * t;
+		double s = 2 * (t + (this instanceof Parabola p ? p.shift : 0));
 		return new Vec(u.x() + q.x() * s, u.y() + q.y() * s);
 	}
 
@@ -64,7 +64,19 @@ public sealed interface Curve permits Curve.Line, Curve.Parabola {
 			return Double.POSITIVE_INFINITY;
 		}
 		double k = 2 * norm(quadratic());
-		return k == 0 ? max() - min() : primitive(max(), k) - primitive(min(), k);
+		double width = max() - min();
+		if (k == 0) {
+			return width;
+		}
+		double shift = ((Parabola) this).shift;
+		double a = min() + shift, b = max() + shift;
+		// For a short interval, subtracting primitives loses significant digits.
+		// Simpson's rule has relative error of order (k*width / speed)^4.
+		double mid = a + width * .5, speed = Math.hypot(1, k * mid);
+		if (k * width < 0x1p-12 * speed) {
+			return width * ((Math.hypot(1, k * a) + 4 * speed + Math.hypot(1, k * b)) / 6);
+		}
+		return primitive(b, k) - primitive(a, k);
 	}
 
 	private static double primitive(double t, double k) {
@@ -124,16 +136,22 @@ public sealed interface Curve permits Curve.Line, Curve.Parabola {
 	}
 
 	/**
-	 * A parabolic arc with vertex at the origin and quadratic coefficient
-	 * perpendicular to the axis.
+	 * A parabolic arc. Normally the vertex is at parameter zero. For an arc
+	 * too short to resolve there, shift is the signed distance along the
+	 * axis from the vertex to the reference position. The vertex is then
+	 * at parameter -shift. The axis remains perpendicular to the quadratic.
 	 */
-	record Parabola(Vec origin, Vec axis, Vec quadratic, double min, double max) implements Curve {
+	record Parabola(Vec origin, Vec axis, Vec quadratic, double min, double max, double shift) implements Curve {
+		public Parabola(Vec origin, Vec axis, Vec quadratic, double min, double max) {
+			this(origin, axis, quadratic, min, max, 0);
+		}
+
 		public Vec focus() {
-			return add(origin, mul(unit(quadratic), .25 / norm(quadratic)));
+			return add(at(-shift), mul(unit(quadratic), .25 / norm(quadratic)));
 		}
 
 		public Line directrix() {
-			return new Line(sub(origin, sub(focus(), origin)), axis, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY);
+			return new Line(sub(at(-shift), sub(focus(), at(-shift))), axis, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY);
 		}
 	}
 }

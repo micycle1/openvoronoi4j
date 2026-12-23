@@ -1,6 +1,5 @@
 package com.github.micycle1.openvoronoi4j.internal.construction;
 
-import static com.github.micycle1.openvoronoi4j.internal.numeric.Intervals.mid;
 import static com.github.micycle1.openvoronoi4j.internal.numeric.Vectors.*;
 import static com.github.micycle1.openvoronoi4j.topology.Edge.Role.*;
 
@@ -13,10 +12,10 @@ import com.github.micycle1.openvoronoi4j.VoronoiConstructionException;
 import com.github.micycle1.openvoronoi4j.geometry.Curve;
 import com.github.micycle1.openvoronoi4j.geometry.Vec;
 import com.github.micycle1.openvoronoi4j.internal.discovery.*;
-import com.github.micycle1.openvoronoi4j.internal.numeric.Directions;
-import com.github.micycle1.openvoronoi4j.internal.numeric.Distances;
 import com.github.micycle1.openvoronoi4j.internal.numeric.Exact;
-import com.github.micycle1.openvoronoi4j.internal.numeric.Roots;
+import com.github.micycle1.openvoronoi4j.internal.construction.Domain.Polynomial;
+import com.github.micycle1.openvoronoi4j.internal.construction.Domain.Span;
+import com.github.micycle1.openvoronoi4j.internal.construction.Locus.XY;
 import com.github.micycle1.openvoronoi4j.site.Feature;
 import com.github.micycle1.openvoronoi4j.site.PointSite;
 import com.github.micycle1.openvoronoi4j.site.SegmentSite;
@@ -44,21 +43,54 @@ public final class Frontier {
 		}
 	}
 
-	public record Piece(Curve curve, Edge.Role role, Label left, Label right, Vec start, Vec end) {
+	public record Piece(Curve curve, Edge.Role role, Label left, Label right, Vec start, Vec end, Locus.Section section) {
+		public Piece(Curve curve, Edge.Role role, Label left, Label right, Vec start, Vec end) {
+			this(curve, role, left, right, start, end, null);
+		}
 	}
 
-	private static final Vec ZERO = new Vec(0, 0), X = new Vec(1, 0), Y = new Vec(0, 1);
-	// Directions closer than this can be parallel up to rounding.
-	private static final double PARALLEL = 0x1p-40;
+	/** Diagnostic counts for sign comparisons escalated to interval and exact arithmetic. */
+	public static long[] escalations() {
+		return new long[] { Scalar.FILTERED.sum(), Scalar.EXACT.sum() };
+	}
+
+	private final Map<Wall, Locus.Line> lines = new HashMap<>();
+	private final Map<Vec, Locus.XY> positions = new IdentityHashMap<>();
+
+	Locus.Line line(Wall w) {
+		return lines.computeIfAbsent(w, Locus.Line::of);
+	}
+
+	Label labelOf(Vec point) {
+		return new Label(points.get(point), Cell.Side.POINT);
+	}
+
+	Vec event(Locus.XY xy) {
+		Vec v = xy.vec();
+		positions.put(v, xy);
+		return v;
+	}
+
+	void discard(Vec point) {
+		positions.remove(point);
+	}
+
+	Locus.XY position(Vec point) {
+		return positions.computeIfAbsent(point, Locus.XY::of);
+	}
+
+	private Vec centre(Vec a, Vec b, Vec c) {
+		var x = Locus.XY.of(a);
+		var u = Locus.XY.of(b).sub(x);
+		var v = Locus.XY.of(c).sub(x);
+		var den = Scalar.TWO.mul(u.normal().dot(v));
+		return event(x.add(u.normal().mul(v.norm2()).sub(v.normal().mul(u.norm2())).div(den)));
+	}
+
 	private final Map<Vec, Feature.Point> points = new LinkedHashMap<>();
 	private final List<Wall> walls = new ArrayList<>();
 	private final Map<Vec, Key.Point> pointOf = new HashMap<>();
 	private final Map<SegmentSite, Wall> wallOf = new HashMap<>();
-	// Clipping and branch tracing run sequentially within this construction.
-	private final Cuts cuts = new Cuts();
-	// Competitors of the current branch other than its own generators.
-	private final List<Vec> rivals = new ArrayList<>();
-	private final List<Wall> rivalWalls = new ArrayList<>();
 	private List<Piece> pieces = new ArrayList<>();
 	private final Vec offset;
 	private final double scale;
@@ -66,27 +98,13 @@ public final class Frontier {
 	private final Envelope finalClip;
 	private final boolean pointDual;
 	private CandidateGraph graph;
-	// Shared by lines parallel up to rounding. Null if parallel means exactly so.
-	private final Directions directions;
-	private boolean contract;
 	private final List<Edge> source;
 	private final double radius;
-	// Exhaustive point branches independently construct the same sorted
-	// triple. Intern its center so assembly never snaps a short point edge.
-	private final Map<Vec, Vec> centers = new HashMap<>();
 	private final Map<Vec, Integer> order = new HashMap<>();
 	private final Deque<Wall> pending = new ArrayDeque<>();
 	private final Map<Vec, List<Wall>> fans = new HashMap<>();
 
 	public Frontier(List<Site> sites, Envelope clip, ConstructionStrategy strategy, double radius, List<Edge> source) {
-		this(sites, clip, strategy, radius, source, false);
-	}
-
-	/**
-	 * @param rounded whether to treat lines parallel up to the rounding of the
-	 *                input as parallel
-	 */
-	public Frontier(List<Site> sites, Envelope clip, ConstructionStrategy strategy, double radius, List<Edge> source, boolean rounded) {
 		this.source = source;
 		this.radius = radius;
 		var extent = clip == null ? new Envelope() : new Envelope(clip);
@@ -113,12 +131,6 @@ public final class Frontier {
 		pointDual = source == null && strategy == ConstructionStrategy.INCREMENTAL;
 		box = pointDual ? null : rectangle;
 		finalClip = pointDual ? rectangle : null;
-		directions = rounded ? new Directions(offset, scale) : null;
-		if (rounded) {
-			// Long segments fix a direction best. Shorter ones adopt it.
-			sites.stream().filter(SegmentSite.class::isInstance).map(SegmentSite.class::cast).sorted(Comparator.comparingDouble(SegmentSite::length).reversed())
-					.forEach(l -> directions.of(local(l.a()), local(l.b())));
-		}
 		Map<Vec, List<Site>> owners = new LinkedHashMap<>();
 		for (Site s : sites) {
 			if (s instanceof PointSite p) {
@@ -127,7 +139,7 @@ public final class Frontier {
 			if (s instanceof SegmentSite l) {
 				owners.computeIfAbsent(l.a(), k -> new ArrayList<>()).add(s);
 				owners.computeIfAbsent(l.b(), k -> new ArrayList<>()).add(s);
-				walls.add(new Wall(local(l.a()), local(l.b()), direction(local(l.a()), local(l.b())), l, walls.size()));
+				walls.add(new Wall(local(l.a()), local(l.b()), l, walls.size()));
 				wallOf.put(l, walls.get(walls.size() - 1));
 			}
 		}
@@ -165,38 +177,12 @@ public final class Frontier {
 		return (x - (d + recovered)) + (recovered - offset) == 0;
 	}
 
-	/**
-	 * Merge vertices joined by an edge at rounding level from here on. A build that
-	 * fails without this can restart with it.
-	 */
-	public void contractNegligible() {
-		contract = true;
-	}
-
-	public boolean contractsNegligible() {
-		return contract;
-	}
-
 	public boolean hasNextWall() {
 		return !pending.isEmpty();
 	}
 
 	boolean isSite(Vec p) {
 		return points.containsKey(p);
-	}
-
-	private Vec direction(Vec a, Vec b) {
-		return directions == null ? unit(sub(b, a)) : directions.of(a, b);
-	}
-
-	boolean parallel(Vec a, Vec b, Wall w) {
-		return directions == null ? parallel(a, b, w.a(), w.b()) : Directions.parallel(directions.of(a, b), w.u());
-	}
-
-	/** Height of a point above a wall, exactly zero if collinear. */
-	double offset(Wall w, Vec p) {
-		double h = w.height(p);
-		return Math.abs(h) <= 0x1p-30 * w.a().distance(p) && parallel(w.a(), p, w) ? 0 : h;
 	}
 
 	List<Wall> fan(Vec endpoint) {
@@ -218,11 +204,11 @@ public final class Frontier {
 		graph = patch;
 		pieces = patch.additions;
 		trace(patch.points, patch.walls, inserted);
-		var events = new Events(this);
+		var events = new Events(this, Math.abs(inserted.u().x()) >= Math.abs(inserted.u().y()));
 		for (Edge edge : patch.removed) {
 			events.remove(topology.geometry(edge));
 		}
-		events.join(topology, patch.removed, pieces);
+		events.join(pieces);
 		return new Edit(patch.removed, pieces);
 	}
 
@@ -269,7 +255,7 @@ public final class Frontier {
 		}
 		// Endpoints alone do not bound a parabola. Include both coordinate extrema.
 		Vec q = c.quadratic();
-		double x = -c.axis().x() / (2 * q.x()), y = -c.axis().y() / (2 * q.y());
+		double x = -c.tangent(0).x() / (2 * q.x()), y = -c.tangent(0).y() / (2 * q.y());
 		return (!(x > c.min() && x < c.max()) || inside(c.at(x), bounds)) && (!(y > c.min() && y < c.max()) || inside(c.at(y), bounds));
 	}
 
@@ -279,7 +265,7 @@ public final class Frontier {
 		if (box != null) {
 			return 0; // Exhaustive reconstruction already clipped the diagram.
 		}
-		double extent = new Exterior(directions).verify(points, walls, edges);
+		double extent = new Exterior().verify(points, walls, edges);
 		int expansions = 0;
 		for (double window = radius; window <= extent; window *= 4) {
 			if (expansions == limit) {
@@ -300,7 +286,7 @@ public final class Frontier {
 
 	public Curve world(Curve c) {
 		return c instanceof Curve.Line ? new Curve.Line(world(c.origin()), c.axis(), c.min() * scale, c.max() * scale)
-				: new Curve.Parabola(world(c.origin()), c.axis(), mul(c.quadratic(), 1 / scale), c.min() * scale, c.max() * scale);
+				: new Curve.Parabola(world(c.origin()), c.axis(), mul(c.quadratic(), 1 / scale), c.min() * scale, c.max() * scale, ((Curve.Parabola) c).shift() * scale);
 	}
 
 	public Key key(Feature feature) {
@@ -315,26 +301,24 @@ public final class Frontier {
 		return List.copyOf(result);
 	}
 
-	Label label(Vec p) {
-		double best = Double.POSITIVE_INFINITY;
+	private Label label(XY p) {
+		Scalar best = null;
 		Label result = null;
-		Vec closest = null;
-		for (var e : points.entrySet()) {
-			double d = p.distance(e.getKey());
-			if (closest == null
-					|| (Math.abs(d - best) <= 4 * Math.ulp(best) ? dot(sub(p, mul(add(e.getKey(), closest), .5)), sub(e.getKey(), closest)) > 0 : d < best)) {
-				closest = e.getKey();
+		for (var entry : points.entrySet()) {
+			Scalar d = p.sub(XY.of(entry.getKey())).norm2();
+			if (best == null || d.compareTo(best) < 0) {
 				best = d;
-				result = new Label(e.getValue(), Cell.Side.POINT);
+				result = new Label(entry.getValue(), Cell.Side.POINT);
 			}
 		}
 		for (Wall w : walls) {
-			if (w.interior(p)) {
-				double h = w.height(p);
-				if (Math.abs(h) <= best) {
-					best = Math.abs(h);
-					result = new Label(new Feature.Segment(w.site()), h > 0 ? Cell.Side.LEFT : Cell.Side.RIGHT);
-				}
+			var line = line(w);
+			XY v = p.sub(line.a());
+			if (v.dot(line.d()).sign() <= 0 || p.sub(line.b()).dot(line.d()).sign() >= 0) continue;
+			Scalar h = v.dot(line.d().normal()), d = h.sq().div(line.d().norm2());
+			if (d.compareTo(best) < 0) {
+				best = d;
+				result = line.side(h.sign());
 			}
 		}
 		return result;
@@ -354,72 +338,121 @@ public final class Frontier {
 		Curve c = edge.curve();
 		Vec o = local(c.origin()), u = c.axis(), q = mul(c.quadratic(), scale);
 		double min = c.min() / scale, max = c.max() / scale;
-		Curve normalized = c instanceof Curve.Line ? new Curve.Line(o, u, min, max) : new Curve.Parabola(o, u, q, min, max);
+		Curve normalized = c instanceof Curve.Line ? new Curve.Line(o, u, min, max) : new Curve.Parabola(o, u, q, min, max, ((Curve.Parabola) c).shift() / scale);
 		Label left = incident(edge.forward()), right = incident(edge.reverse());
 		Vec start = edge.forward().source().map(v -> endpoints.computeIfAbsent(v, k -> local(k.point()))).orElse(null);
 		Vec end = edge.reverse().source().map(v -> endpoints.computeIfAbsent(v, k -> local(k.point()))).orElse(null);
+		// The public line can lose the low bit of its midpoint. Recover the
+		// perpendicular bisector from its sites before intersecting the box.
+		if (left.feature instanceof Feature.Point a && right.feature instanceof Feature.Point b) {
+			var locus = Locus.points(this, local(a.position()), local(b.position()));
+			Scalar lo = start == null ? null : locus.parameter(position(start));
+			Scalar hi = end == null ? null : locus.parameter(position(end));
+			if (lo == null || hi == null || lo.compareTo(hi) < 0) {
+				var section = new Locus.Section(locus, new Span(lo, hi));
+				clip(new Piece(normalized, edge.role(), left, right, start, end, section), box);
+				return;
+			}
+		}
 		clip(new Piece(normalized, edge.role(), left, right, start, end), box);
 	}
 
 	private void clip(Piece piece, Envelope bounds) {
 		Curve c = piece.curve;
-		Vec o = c.origin(), u = c.axis(), q = c.quadratic();
-		double min = c.min(), max = c.max();
-		cuts.clear();
-		cuts.add(max);
-		Map<Double, Vec> contacts = new HashMap<>();
-		for (double x : new double[] { bounds.getMinX(), bounds.getMaxX() }) {
-			Roots.solve(q.x(), u.x(), o.x() - x, t -> {
-				if (Double.isFinite(t) && t > min && t < max) {
-					cuts.add(t);
-					contacts.put(t, new Vec(x, c.at(t).y()));
-				}
-			});
-		}
-		for (double y : new double[] { bounds.getMinY(), bounds.getMaxY() }) {
-			Roots.solve(q.y(), u.y(), o.y() - y, t -> {
-				if (Double.isFinite(t) && t > min && t < max) {
-					cuts.add(t);
-					contacts.put(t, new Vec(contacts.containsKey(t) ? contacts.get(t).x() : c.at(t).x(), y));
-				}
-			});
-		}
-		cuts.sort();
-		double start = min;
-		for (int i = 0; i < cuts.size(); i++) {
-			double end = cuts.get(i);
-			if (end <= start || end > max) {
-				continue;
+		var section = piece.section;
+		Span span = section == null ? new Span(Double.isFinite(c.min()) ? Scalar.of(c.min()) : null,
+				Double.isFinite(c.max()) ? Scalar.of(c.max()) : null) : section.span();
+		Domain domain = new Domain(span);
+		// Each rectangle side supplies a strict quadratic inequality. Keep the
+		// parameter object of each new bound so tangencies share one vertex.
+		Map<Scalar, Vec> contacts = new IdentityHashMap<>();
+		for (int i = 0; i < 4; i++) {
+			boolean x = i < 2, lower = (i & 1) == 0;
+			double value = x ? lower ? bounds.getMinX() : bounds.getMaxX() : lower ? bounds.getMinY() : bounds.getMaxY();
+			Polynomial p;
+			if (section != null) {
+				XY base = XY.of(x ? new Vec(value, 0) : new Vec(0, value));
+				p = section.locus().project(base, XY.of(x ? new Vec(1, 0) : new Vec(0, 1)));
+			} else {
+				Vec u = c.tangent(0), q = c.quadratic();
+				p = new Polynomial(Scalar.of(x ? c.origin().x() : c.origin().y()).sub(Scalar.of(value)),
+						Scalar.of(x ? u.x() : u.y()), Scalar.of(x ? q.x() : q.y()));
 			}
-			if (inside(c.at(mid(start, end)), bounds)) {
-				Curve part = c instanceof Curve.Line ? new Curve.Line(o, u, start, end) : new Curve.Parabola(o, u, q, start, end);
-				Vec a = start == min ? piece.start : contacts.get(start);
-				Vec b = end == max ? piece.end : contacts.get(end);
-				pieces.add(new Piece(part, piece.role, piece.left, piece.right, a, b));
+			domain.positive(lower ? p : p.neg(), true, true);
+			if (domain.empty()) return;
+			for (Span part : domain.spans()) {
+				for (Scalar t : new Scalar[] {part.lo(), part.hi()}) {
+					if (t == null || t == span.lo() || t == span.hi() || contacts.containsKey(t)) continue;
+					XY pt = section == null ? XY.of(c.origin()).add(XY.of(c.tangent(0)).add(XY.of(c.quadratic()).mul(t)).mul(t))
+							: section.locus().at(t);
+					Scalar side = Scalar.of(value);
+					contacts.put(t, event(x ? new XY(side, pt.y()) : new XY(pt.x(), side)));
+				}
 			}
-			start = end;
+		}
+		for (Span part : domain.spans()) {
+			Vec a = part.lo() == span.lo() ? piece.start : contacts.get(part.lo());
+			Vec b = part.hi() == span.hi() ? piece.end : contacts.get(part.hi());
+			Curve curve;
+			if (section != null) {
+				curve = section.locus().curve(part, a);
+			} else {
+				double lo = part.lo().rounded(), hi = part.hi().rounded();
+				double shift = c instanceof Curve.Parabola p ? p.shift() : 0;
+				Vec origin = c.origin();
+				if (!(lo < hi)) {
+					origin = a;
+					shift += lo;
+					lo = 0;
+					hi = part.hi().sub(part.lo()).rounded();
+				}
+				curve = c instanceof Curve.Line ? new Curve.Line(origin, c.axis(), lo, hi)
+						: new Curve.Parabola(origin, c.axis(), c.quadratic(), lo, hi, shift);
+			}
+			pieces.add(new Piece(curve, piece.role, piece.left, piece.right, a, b, section == null ? null : section.clipped(part)));
 		}
 	}
 
-	public boolean pointSeed() {
-		return walls.isEmpty();
+	// Compare incident germs in the same circular order as atan2. If
+	// tangents coincide, signed curvature orders the outgoing branches.
+	public static int compareDirections(Piece a, boolean forwardA, Piece b, boolean forwardB) {
+		XY u = tangent(a, forwardA), v = tangent(b, forwardB);
+		int halfU = half(u), halfV = half(v);
+		if (halfU != halfV) return Integer.compare(halfU, halfV);
+		int cross = Scalar.crossSign(u.x(), u.y(), v.x(), v.y());
+		if (cross != 0) return -cross;
+		return curvature(a, u).compareTo(curvature(b, v));
+	}
+
+	private static int half(XY d) {
+		int sign = d.y().sign();
+		if (sign != 0) return sign < 0 ? 0 : 1;
+		return d.x().sign() > 0 ? 1 : 2;
+	}
+
+	private static XY tangent(Piece p, boolean forward) {
+		if (p.section != null) return p.section.tangent(forward);
+		if (p.role == GENERATOR) {
+			var site = ((Feature.Segment) p.left.feature).site();
+			XY d = XY.of(site.b()).sub(XY.of(site.a()));
+			return forward ? d : d.mul(Scalar.ONE.neg());
+		}
+		Curve c = p.curve;
+		return XY.of(forward ? c.tangent(c.min()) : mul(c.tangent(c.max()), -1));
+	}
+
+	private static Scalar curvature(Piece p, XY d) {
+		if (p.curve instanceof Curve.Line) return Scalar.ZERO;
+		XY q = p.section == null ? XY.of(p.curve.quadratic()) : p.section.locus().quadratic();
+		Scalar norm2 = d.norm2();
+		return d.normal().dot(q).div(norm2.mul(norm2.sqrt()));
 	}
 
 	private void dualEdge(Vec a, Vec b, Vec start, Vec end) {
-		Vec origin = mul(add(a, b), .5), axis = normal(direction(a, b));
-		double lo = start == null ? Double.NEGATIVE_INFINITY : dot(sub(start, origin), axis);
-		double hi = end == null ? Double.POSITIVE_INFINITY : dot(sub(end, origin), axis);
-		if (lo >= hi) {
-			// A short span can disappear when projected far from the midpoint.
-			origin = start;
-			lo = 0;
-			hi = start.distance(end);
-			if (hi == 0) {
-				throw new VoronoiConstructionException("Distinct dual vertices round to the same coordinate");
-			}
-		}
-		Label left = new Label(points.get(a), Cell.Side.POINT), right = new Label(points.get(b), Cell.Side.POINT);
-		pieces.add(new Piece(new Curve.Line(origin, axis, lo, hi), BISECTOR, left, right, start, end));
+		var locus = Locus.points(this, a, b);
+		var span = new Domain.Span(start == null ? null : locus.parameterOnLine(position(start)),
+				end == null ? null : locus.parameterOnLine(position(end)));
+		pieces.add(new Piece(locus.curve(span, start), BISECTOR, labelOf(a), labelOf(b), start, end, new Locus.Section(locus, span)));
 	}
 
 	public List<Piece> construct() {
@@ -430,13 +463,12 @@ public final class Frontier {
 			return pieces;
 		}
 		if (pointDual) {
-			new PointDual(List.copyOf(points.keySet()), directions).emit(this::dualEdge);
+			var dual = new PointDual(List.copyOf(points.keySet()), this::centre);
+			dual.emit(this::dualEdge);
 			return pieces;
 		}
 		trace(points.keySet(), walls, null);
-		if (!walls.isEmpty()) {
-			new Events(this).join(null, Set.of(), pieces);
-		}
+		new Events(this).join(pieces);
 		if (box != null) {
 			List<Piece> plane = pieces;
 			pieces = new ArrayList<>();
@@ -450,419 +482,29 @@ public final class Frontier {
 
 	private void trace(Collection<Vec> pts, Collection<Wall> lines, Wall inserted) {
 		for (Vec p : pts) {
-			for (Key neighbor : graph.of(new Key.Point(p))) {
-				if (!(neighbor instanceof Key.Point point) || order.get(point.position()) >= order.get(p)) {
-					continue;
+			Key.Point key = new Key.Point(p);
+			for (Key neighbor : graph.of(key)) {
+				if (neighbor instanceof Key.Point point && order.get(point.position()) < order.get(p)) {
+					Locus.points(this, p, point.position()).trace(graph.competitors(key, point), pieces);
 				}
-				Vec b = point.position();
-				new Branch(mul(add(p, b), .5), normal(direction(p, b)), ZERO, p, b, null, null, BISECTOR).trace();
 			}
 		}
 		for (Wall w : lines) {
 			for (Key neighbor : graph.of(w)) {
-				if (!(neighbor instanceof Key.Point point)) {
-					continue;
-				}
-				Vec p = point.position();
-				double h = w.height(p);
-				if (p.equals(w.a()) || p.equals(w.b())) {
-					new Branch(p, w.n(), ZERO, p, null, w, null, FEATURE_TRANSITION).trace();
-				} else if (h != 0) {
-					new Branch(sub(p, mul(w.n(), h / 2)), w.u(), mul(w.n(), .5 / h), p, null, w, null, BISECTOR).trace();
-				}
-			}
-			for (Key neighbor : graph.of(w)) {
-				if (!(neighbor instanceof Wall v) || v.order() >= w.order()) {
-					continue;
-				}
-				for (int sign : new int[] { 1, -1 }) {
-					Vec n = sub(w.n(), mul(v.n(), sign));
-					if (norm(n) == 0) {
-						continue;
+				if (neighbor instanceof Key.Point point) {
+					var locus = Locus.pointWall(this, point.position(), line(w));
+					if (locus != null) locus.trace(graph.competitors(point, w), pieces);
+				} else if (neighbor instanceof Wall v && v.order() < w.order()) {
+					for (int sign : new int[] {1, -1}) {
+						var locus = Locus.walls(this, line(w), line(v), sign);
+						if (locus != null) locus.trace(graph.competitors(w, v), pieces);
 					}
-					// The exact common endpoint lies on both angular bisectors.
-					// Computing it by projection can leave a fictitious interval at the hub.
-					Vec origin = v.owns(w.a()) ? w.a() : v.owns(w.b()) ? w.b() : add(w.a(), mul(n, sign * v.height(w.a()) / dot(n, n)));
-					// For unit normals the sum is exactly perpendicular to the difference.
-					// When the walls are nearly parallel the difference cancels, and its
-					// rotated direction is off by about ulp/|n|, which a far vertex
-					// magnifies again by 1/|n|. The sum is well conditioned there. Keep
-					// the difference otherwise: hub vertices traced along different
-					// branches are paired by coordinate rank and must round alike. A
-					// difference at rounding level means walls collinear up to rounding
-					// (opposite fan spokes from cos/sin); their wedge is a sliver, which
-					// stays inactive under the old direction, as for exactly collinear
-					// walls, which are skipped above.
-					Vec axis = normal(unit(n));
-					if (norm(n) < .0625 && norm(n) > PARALLEL) {
-						Vec m = add(w.n(), mul(v.n(), sign));
-						axis = mul(unit(m), Math.signum(dot(m, axis)));
-					}
-					new Branch(origin, axis, ZERO, null, null, w, v, BISECTOR).trace();
 				}
 			}
 			if (inserted == null || w == inserted) {
-				new Branch(w.a(), w.u(), ZERO, null, null, w, null, GENERATOR).trace();
+				pieces.add(new Piece(new Curve.Line(w.a(), w.u(), 0, w.length()), GENERATOR, line(w).side(1), line(w).side(-1), w.a(), w.b()));
 			}
 		}
-	}
-
-	// Polynomial coefficients in ascending order.
-	private record Poly(double c, double b, double a) {
-		Poly minus(Poly p) {
-			return new Poly(c - p.c, b - p.b, a - p.a);
-		}
-
-		Poly plus(Poly p) {
-			return new Poly(c + p.c, b + p.b, a + p.a);
-		}
-
-		Poly squareLinear() {
-			return new Poly(c * c, 2 * c * b, b * b);
-		}
-
-		void roots(Cuts cuts) {
-			Roots.solve(a, b, c, cuts);
-		}
-	}
-
-	private final class Branch {
-		final Vec o, u, q, focus, second;
-		final Wall wall, other;
-		final Edge.Role role;
-		final Collection<Vec> contacts;
-		final Collection<Wall> competitors;
-
-		Branch(Vec o, Vec u, Vec q, Vec focus, Vec second, Wall wall, Wall other, Edge.Role role) {
-			this.o = o;
-			this.u = u;
-			this.q = q;
-			this.focus = focus;
-			this.second = second;
-			this.wall = wall;
-			this.other = other;
-			this.role = role;
-			if (role == GENERATOR) {
-				contacts = List.of();
-				competitors = List.of();
-			} else {
-				Key a = focus != null ? new Key.Point(focus) : wall;
-				Key b = second != null ? new Key.Point(second) : other != null ? other : wall;
-				var cutsBy = graph.competitors(a, b);
-				contacts = cutsBy.points();
-				competitors = cutsBy.walls();
-			}
-		}
-
-		Vec at(double t) {
-			return evaluate(o, u, q, t);
-		}
-
-		Poly projection(Vec p, Vec n) {
-			return new Poly(dot(sub(o, p), n), dot(u, n), dot(q, n));
-		}
-
-		/** Whether ab is perpendicular to an axis up to rounding. */
-		boolean level(Vec axis, Vec a, Vec b) {
-			return directions != null && Math.abs(dot(axis, sub(b, a))) <= 0x1p-30 * a.distance(b) && dot(axis, direction(a, b)) == 0;
-		}
-
-		Poly distance2(Vec p) {
-			return projection(p, X).squareLinear().plus(projection(p, Y).squareLinear());
-		}
-
-		void events() {
-			rivals.clear();
-			rivalWalls.clear();
-			if (role == GENERATOR) {
-				cuts.add(0d);
-				cuts.add(wall.length());
-				return;
-			}
-			Poly radius = wall == null ? null : projection(wall.a(), wall.n());
-			for (Vec p : contacts) {
-				if (p.equals(focus) || p.equals(second) || (wall != null && wall.owns(p)) || (other != null && other.owns(p))) {
-					continue;
-				}
-				rivals.add(p);
-				if (focus != null) {
-					// Squared point distances cancel to an affine equation in x and y.
-					Vec d = sub(p, focus);
-					Poly g = projection(mul(add(p, focus), .5), d);
-					// A contact level with the curve gives a coefficient of zero, for
-					// instance on the line through both foci. Its rounded value would
-					// otherwise give a spurious root near 1e16.
-					boolean linear = level(u, focus, p) || second != null && parallel(focus, p, focus, second), quadratic = wall != null && level(wall.n(), focus, p);
-					new Poly(g.c, linear ? 0 : g.b, quadratic ? 0 : g.a).roots(cuts);
-				} else {
-					distance2(p).minus(radius.squareLinear()).roots(cuts);
-				}
-			}
-			for (Wall w : competitors) {
-				if (w != wall && w != other) {
-					rivalWalls.add(w);
-				}
-				// A separator projects to its defining endpoint for its entire length.
-				// A rounded dot product can otherwise invent a cut near infinity.
-				if (role == FEATURE_TRANSITION && w == wall) {
-					continue;
-				}
-				// A wall exactly parallel to the foci is perpendicular to their bisector.
-				// Its projection status is then constant and its distance is affine in t.
-				boolean perpendicular = second != null && parallel(focus, second, w);
-				if (!perpendicular) {
-					projection(w.a(), w.u()).roots(cuts);
-					projection(w.b(), w.u()).roots(cuts);
-				}
-				if (w == wall || w == other || w.owns(focus) || w.owns(second)) {
-					continue;
-				}
-				Poly h = projection(w.a(), w.n());
-				if (radius != null) {
-					h.minus(radius).roots(cuts);
-					h.plus(radius).roots(cuts);
-				} else {
-					Poly g = distance2(focus).minus(h.squareLinear());
-					(perpendicular ? new Poly(g.c, -2 * dot(u, w.n()) * offset(w, focus), 0) : g).roots(cuts);
-				}
-			}
-			if (role == FEATURE_TRANSITION) {
-				cuts.add(0d);
-			}
-		}
-
-		boolean active(double t, Vec p) {
-			if (role == GENERATOR) {
-				return t > 0 && t < wall.length();
-			}
-			if (role != FEATURE_TRANSITION && wall != null && !wall.interior(p)) {
-				return false;
-			}
-			if (other != null && !other.interior(p)) {
-				return false;
-			}
-			double r = wall != null ? Math.abs(wall.height(p)) : p.distance(focus);
-			// The rival that wins one interval often wins the next. Try it first.
-			for (int i = 0; i < rivals.size(); i++) {
-				Vec v = rivals.get(i);
-				boolean wins;
-				if (focus != null) {
-					// Nearby foci can have identical rounded distances even on a parabola.
-					// Cancel their common quadratic term before comparing.
-					Vec d = sub(v, focus);
-					wins = dot(sub(p, mul(add(v, focus), .5)), d) > 0;
-				} else {
-					wins = closer(v, p, r);
-				}
-				if (wins) {
-					Collections.swap(rivals, 0, i);
-					return false;
-				}
-			}
-			for (int i = 0; i < rivalWalls.size(); i++) {
-				Wall w = rivalWalls.get(i);
-				if (role == FEATURE_TRANSITION && w.owns(focus) && parallel(w.a(), w.b(), wall)) {
-					continue; // both end exactly here
-				}
-				if (w.interior(p)) {
-					if ((w.a().equals(focus) || w.b().equals(focus) || w.a().equals(second) || w.b().equals(second))
-							&& Math.min(w.along(p), w.length() - w.along(p)) > 128 * Math.ulp(Math.max(1, norm(p)))) {
-						return false;
-					}
-					if (nearer(w, p, r)) {
-						return false;
-					}
-				}
-			}
-			return true;
-		}
-
-		// Far outside the input, the heights of nearly parallel walls differ by less
-		// than the rounding of their normals, which would cut a ray short. Compare
-		// such ties exactly. Spokes of one hub have no gap between them to preserve.
-		boolean nearer(Wall w, Vec p, double r) {
-			double h = Math.abs(w.height(p));
-			if (wall == null || Math.abs(cross(wall.u(), w.u())) > PARALLEL || w.owns(wall.a()) || w.owns(wall.b())
-					|| Math.abs(h - r) > 64 * Math.ulp(Math.max(1, norm(p)))) {
-				return h < r;
-			}
-			Feature second = other != null ? new Feature.Segment(other.site()) : points.get(focus);
-			return Distances.closerThanBoth(world(p), w.site(), new Feature.Segment(wall.site()), second);
-		}
-
-		// A point bisector is the intersection of affine half-lines. Use the original
-		// triple for the vertex so nearly parallel bisectors share one construction.
-		Vec center(Vec p) {
-			Vec[] triple = { focus, second, p };
-			Arrays.sort(triple, Comparator.comparingDouble(Vec::x).thenComparingDouble(Vec::y));
-			Vec center = new Vec(org.locationtech.jts.geom.Triangle.circumcentreDD(triple[0].coordinate(), triple[1].coordinate(), triple[2].coordinate()));
-			return centers.computeIfAbsent(center, k -> k);
-		}
-
-		void pointLine() {
-			double lo = Double.NEGATIVE_INFINITY, hi = Double.POSITIVE_INFINITY;
-			Vec low = null, high = null;
-			for (Vec p : contacts) {
-				if (p.equals(focus) || p.equals(second)) {
-					continue;
-				}
-				int sign = Delaunay.orient(focus.x(), focus.y(), second.x(), second.y(), p.x(), p.y());
-				if (sign == 0) {
-					if (dot(sub(p, focus), sub(p, second)) < 0) {
-						return;
-					}
-					continue;
-				}
-				Vec d = sub(p, focus);
-				// For nearly collinear triples the rounded projection can vanish or
-				// disagree with the orientation, reversing the half-line constraint.
-				double projection = dot(u, d);
-				double t = Math.abs(projection) <= 8 * Math.ulp(Math.max(Math.abs(d.x()), Math.abs(d.y()))) ? dot(sub(center(p), o), u)
-						: dot(sub(mul(add(p, focus), .5), o), d) / projection;
-				if (sign > 0 && t < hi) {
-					hi = t;
-					high = p;
-				}
-				if (sign < 0 && t > lo) {
-					lo = t;
-					low = p;
-				}
-				if (lo >= hi) {
-					return;
-				}
-			}
-			if (low != null) {
-				low = center(low);
-				lo = dot(sub(low, o), u);
-			}
-			if (high != null) {
-				high = center(high);
-				hi = dot(sub(high, o), u);
-			}
-			if (lo >= hi) {
-				return;
-			}
-			Label l = new Label(points.get(focus), Cell.Side.POINT);
-			Label r = new Label(points.get(second), Cell.Side.POINT);
-			pieces.add(new Piece(new Curve.Line(o, u, lo, hi), role, l, r, low, high));
-		}
-
-		void trace() {
-			if (walls.isEmpty()) {
-				pointLine();
-				return;
-			}
-			cuts.clear();
-			events();
-			cuts.add(Double.NEGATIVE_INFINITY);
-			cuts.add(Double.POSITIVE_INFINITY);
-			cuts.sort();
-			double start = Double.NaN, prev = cuts.get(0);
-			Label left = null, right = null;
-			for (int i = 1; i < cuts.size(); i++) {
-				double end = cuts.get(i);
-				if (end == prev || (Double.isFinite(prev) && Double.isFinite(end) && end - prev <= 32 * Math.ulp(Math.max(1, Math.abs(prev))))) {
-					continue;
-				}
-				double t = mid(prev, end);
-				Vec p = at(t);
-				boolean keep = active(t, p);
-				Label l = null, r = null;
-				if (keep) {
-					if (role == GENERATOR) {
-						l = new Label(new Feature.Segment(wall.site()), Cell.Side.LEFT);
-						r = new Label(l.feature, Cell.Side.RIGHT);
-					} else if (role == BISECTOR) {
-						Vec normal = normal(unit(add(u, mul(q, 2 * t))));
-						Vec a = focus != null ? focus : sub(p, mul(wall.n(), wall.height(p)));
-						Wall partner = other == null ? wall : other;
-						Vec b = second != null ? second : sub(p, mul(partner.n(), partner.height(p)));
-						Label first = focus != null ? new Label(points.get(focus), Cell.Side.POINT) : side(wall, p);
-						Label last = second != null ? new Label(points.get(second), Cell.Side.POINT) : side(partner, p);
-						boolean direct = dot(sub(a, b), normal) > 0;
-						l = direct ? first : last;
-						r = direct ? last : first;
-					} else {
-						Label endpoint = new Label(points.get(focus), Cell.Side.POINT);
-						Vec inside = focus.equals(wall.a()) ? wall.u() : mul(wall.u(), -1);
-						for (Wall w : competitors) {
-							if (w != wall && w.owns(focus)) {
-								Vec into = w.a().equals(focus) ? w.u() : mul(w.u(), -1);
-								if (dot(inside, into) < 0 && parallel(w.a(), w.b(), wall)) {
-									endpoint = side(w, p);
-								}
-							}
-						}
-						l = focus.equals(wall.b()) ? side(wall, p) : endpoint;
-						r = focus.equals(wall.b()) ? endpoint : side(wall, p);
-					}
-				}
-				if (left != null && (!keep || !left.equals(l) || !right.equals(r))) {
-					emit(start, prev, left, right);
-					left = null;
-				}
-				if (keep && left == null) {
-					start = prev;
-					left = l;
-					right = r;
-				}
-				prev = end;
-			}
-			if (left != null) {
-				emit(start, prev, left, right);
-			}
-		}
-
-		Label side(Wall w, Vec p) {
-			return new Label(new Feature.Segment(w.site()), w.height(p) > 0 ? Cell.Side.LEFT : Cell.Side.RIGHT);
-		}
-
-		void emit(double a, double b, Label l, Label r) {
-			if (role == FEATURE_TRANSITION && l.feature instanceof Feature.Segment s && r.feature instanceof Feature.Segment v
-					&& wall.order() > Math.min(wallOf.get(s.site()).order(), wallOf.get(v.site()).order())) {
-				return;
-			}
-			Curve c = q.equals(ZERO) ? new Curve.Line(o, u, a, b) : new Curve.Parabola(o, u, q, a, b);
-			pieces.add(new Piece(c, role, l, r, endpoint(a), endpoint(b)));
-		}
-
-		Vec endpoint(double t) {
-			if (!Double.isFinite(t)) {
-				return null;
-			}
-			if (role == GENERATOR) {
-				return t == 0 ? wall.a() : wall.b();
-			}
-			return role == FEATURE_TRANSITION && t == 0 ? focus : at(t);
-		}
-	}
-
-	static double parameter(Vec o, Vec u, Vec q, Vec point) {
-		double t = dot(sub(point, o), u);
-		if (q.equals(ZERO)) {
-			return t;
-		}
-		// Projection loses low bits on steep parabolas. Correct along the
-		// tangent so evaluating the published curve recovers the shared vertex.
-		Vec tangent = add(u, mul(q, 2 * t));
-		return t + dot(sub(point, evaluate(o, u, q, t)), tangent) / dot(tangent, tangent);
-	}
-
-	Refine.Generator generator(Label label) {
-		if (label.feature() instanceof Feature.Point fp) {
-			return Refine.Generator.point(pointOf.get(fp.position()).position());
-		}
-		Wall w = wallOf.get(((Feature.Segment) label.feature()).site());
-		return Refine.Generator.line(w, label.side() == Cell.Side.LEFT ? 1 : -1);
-	}
-
-	static Vec refine(List<Refine.Generator> triple, Vec p) {
-		double conditioning = Refine.conditioning(triple, p);
-		if (conditioning > 1e-2) {
-			return p;
-		}
-		Vec x = Refine.solve(triple, p, conditioning);
-		return x != null && x.distance(p) <= 1e-6 * Math.max(1, norm(p)) ? x : p;
 	}
 
 	/** Whether a1 - a0 and b1 - b0 are exactly parallel. */
@@ -895,34 +537,58 @@ public final class Frontier {
 		}) == 0;
 	}
 
+	// An interior edge ending at the perimeter requires its left-hand
+	// cell to continue along the counterclockwise perimeter. At multiway
+	// contacts cancel the interior continuations first.
+	private static void contact(Map<Vec, Map<Label, Integer>> contacts, Vec p, Label in, Label out) {
+		var balance = contacts.computeIfAbsent(p, k -> new LinkedHashMap<>());
+		balance.merge(in, 1, Integer::sum);
+		balance.merge(out, -1, Integer::sum);
+	}
+
+	private record Border(Vec start, Vec end, Vec direction, Scalar length, Label change) {}
+
 	private void boundary(Envelope box) {
 		Vec a = new Vec(box.getMinX(), box.getMinY()), b = new Vec(box.getMaxX(), box.getMinY());
 		Vec c = new Vec(box.getMaxX(), box.getMaxY()), d = new Vec(box.getMinX(), box.getMaxY());
-		Map<Vec, Vec> contacts = new LinkedHashMap<>();
+		Map<Vec, Map<Label, Integer>> contacts = new IdentityHashMap<>();
 		for (Piece edge : pieces) {
-			contacts.put(edge.start, edge.start);
-			contacts.put(edge.end, edge.end);
+			contact(contacts, edge.start, edge.right, edge.left);
+			contact(contacts, edge.end, edge.left, edge.right);
 		}
-		for (Vec corner : List.of(a, b, c, d)) {
-			contacts.putIfAbsent(corner, corner);
-		}
+		List<Border> border = new ArrayList<>();
+		Label owner = null;
 		for (Vec[] pair : List.of(new Vec[] { a, b }, new Vec[] { b, c }, new Vec[] { c, d }, new Vec[] { d, a })) {
-			Vec p = pair[0], u = unit(sub(pair[1], p));
-			List<Vec> side = new ArrayList<>();
-			for (Vec e : contacts.values()) {
-				if (cross(sub(e, p), u) == 0 && box.contains(e.x(), e.y())) {
-					side.add(e);
+			Vec u = unit(sub(pair[1], pair[0]));
+			XY axis = XY.of(u), normal = axis.normal();
+			Scalar height = position(pair[0]).dot(normal);
+			var side = new TreeMap<Scalar, Vec>();
+			for (Vec e : contacts.keySet()) {
+				XY point = position(e);
+				if (point.dot(normal).compareTo(height) == 0) {
+					side.put(point.dot(axis), e);
 				}
 			}
-			side.sort(Comparator.comparingDouble(e -> dot(e, u)));
-			for (int i = 1; i < side.size(); i++) {
-				Vec start = side.get(i - 1), end = side.get(i);
-				double len = start.distance(end);
-				double lo = dot(sub(start, p), u), hi = dot(sub(end, p), u);
-				Curve span = lo < hi ? new Curve.Line(p, u, lo, hi) : new Curve.Line(start, u, 0, len);
-				Vec probe = add(add(start, mul(u, len / 2)), mul(normal(u), Math.min(1e-8, len / 32)));
-				pieces.add(new Piece(span, CLIP_BOUNDARY, label(probe), null, start, end));
+			for (Vec corner : pair) side.putIfAbsent(position(corner).dot(axis), corner);
+			var previous = side.firstEntry();
+			for (var next : side.tailMap(previous.getKey(), false).entrySet()) {
+				Vec start = previous.getValue();
+				Label change = null;
+				for (var entry : contacts.getOrDefault(start, Map.of()).entrySet()) {
+					if (entry.getValue() > 0) change = entry.getKey();
+				}
+				if (change != null) owner = change;
+				border.add(new Border(start, next.getValue(), u, next.getKey().sub(previous.getKey()), change));
+				previous = next;
 			}
+		}
+		// With no change anywhere on the perimeter, a single cell owns
+		// it. Otherwise the last change carries around to the first side.
+		if (owner == null) owner = label(XY.of(a).add(XY.of(c)).div(Scalar.TWO));
+		for (Border part : border) {
+			if (part.change != null) owner = part.change;
+			var curve = new Curve.Line(part.start, part.direction, 0, part.length.rounded());
+			pieces.add(new Piece(curve, CLIP_BOUNDARY, owner, null, part.start, part.end));
 		}
 	}
 }

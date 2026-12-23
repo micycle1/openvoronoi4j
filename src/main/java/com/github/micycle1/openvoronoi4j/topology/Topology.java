@@ -1,12 +1,10 @@
 package com.github.micycle1.openvoronoi4j.topology;
 
 import static com.github.micycle1.openvoronoi4j.internal.construction.Frontier.*;
-import static com.github.micycle1.openvoronoi4j.internal.numeric.Vectors.*;
 
 import java.util.*;
 
-import com.github.micycle1.openvoronoi4j.VoronoiConstructionException;
-import com.github.micycle1.openvoronoi4j.geometry.Curve;
+import com.github.micycle1.openvoronoi4j.internal.discovery.DiscoveryFailure;
 import com.github.micycle1.openvoronoi4j.geometry.Vec;
 import com.github.micycle1.openvoronoi4j.internal.construction.Frontier;
 import com.github.micycle1.openvoronoi4j.internal.construction.GraphView;
@@ -29,13 +27,10 @@ final class Topology implements GraphView {
 	private int nextCell;
 	private final Map<Vec, Vertex> events = new IdentityHashMap<>();
 	private final Map<Vertex, Vec> positions = new HashMap<>();
-	private boolean seeding;
 
 	Topology(Frontier frame) {
 		this.frame = frame;
-		seeding = frame.pointSeed();
 		replace(Set.of(), frame.construct());
-		seeding = false;
 	}
 
 	@Override
@@ -46,16 +41,6 @@ final class Topology implements GraphView {
 	@Override
 	public Collection<HalfEdge> incident(Key feature) {
 		return Collections.unmodifiableSet(byFeature.getOrDefault(feature, Set.of()));
-	}
-
-	@Override
-	public Collection<Edge> star(Vec vertex) {
-		Vertex v = events.get(vertex);
-		var edges = new ArrayList<Edge>(v.degree());
-		for (int i = 0; i < v.degree(); i++) {
-			edges.add(v.outgoing(i).edge());
-		}
-		return edges;
 	}
 
 	void insertNext() {
@@ -90,7 +75,7 @@ final class Topology implements GraphView {
 		}
 		for (Feature feature : frame.features()) {
 			if (feature instanceof Feature.Point p && p.owners().stream().noneMatch(SegmentSite.class::isInstance) && incident(frame.key(p)).isEmpty()) {
-				throw new VoronoiConstructionException("No cell for point " + p.position());
+				throw new DiscoveryFailure("No cell for point " + p.position());
 			}
 		}
 	}
@@ -143,7 +128,7 @@ final class Topology implements GraphView {
 			cell(new Label(frame.features().get(0), Cell.Side.POINT), List.of());
 		}
 		if (cells.isEmpty()) {
-			throw new VoronoiConstructionException("No positive-area cells");
+			throw new DiscoveryFailure("No positive-area cells");
 		}
 	}
 
@@ -212,61 +197,23 @@ final class Topology implements GraphView {
 	}
 
 	private void connect(Vertex v) {
-		v.sort();
-		Label[] outgoing = new Label[v.degree()];
-		for (int i = 0; i < outgoing.length; i++) {
-			outgoing[i] = labels.get(v.outgoing(i));
-		}
-		for (int i = 0; i < outgoing.length; i++) {
-			HalfEdge h = v.outgoing(i);
-			HalfEdge in = h.twin(), next = null;
+		v.sort((a, b) -> Frontier.compareDirections(geometry.get(a.edge()), a == a.edge().forward(),
+				geometry.get(b.edge()), b == b.edge().forward()));
+		// A face on the left of an incoming half-edge continues along the
+		// first matching outgoing half-edge clockwise from its twin.
+		for (int i = 0; i < v.degree(); i++) {
+			HalfEdge in = v.outgoing(i).twin();
 			Label label = labels.get(in);
-			// A convex point cell has one outgoing edge at this event.
-			// The clockwise predecessor avoids a quadratic scan on large fans.
-			if (seeding) {
-				int previous = i == 0 ? outgoing.length - 1 : i - 1;
-				if (previous != i && Objects.equals(label, outgoing[previous])) {
-					in.link(v.outgoing(previous));
-					continue;
-				}
-			}
-			// Usually only one edge continues the cell. Angles just break ties.
-			double best = Double.NaN;
-			for (int j = 0; j < outgoing.length; j++) {
-				if (j == i || !Objects.equals(label, outgoing[j])) {
-					continue;
-				}
-				HalfEdge candidate = v.outgoing(j);
-				if (next == null) {
-					next = candidate;
-					continue;
-				}
-				if (Double.isNaN(best)) {
-					best = turn(h, next);
-				}
-				double turn = turn(h, candidate);
-				if (turn < best) {
-					best = turn;
-					next = candidate;
-				}
-			}
-			if (next == null) {
-				throw new VoronoiConstructionException("Open boundary at " + v.point() + " for " + labels.get(in) + " incident "
+			int j = i;
+			do {
+				j = j == 0 ? v.degree() - 1 : j - 1;
+			} while (j != i && !Objects.equals(label, labels.get(v.outgoing(j))));
+			if (j == i) {
+				throw new DiscoveryFailure("Open boundary at " + v.point() + " for " + label + " incident "
 						+ v.outgoing().stream().map(e -> e.edge().role() + ":" + labels.get(e)).toList());
 			}
-			in.link(next);
+			in.link(v.outgoing(j));
 		}
-	}
-
-	private static double turn(HalfEdge h, HalfEdge candidate) {
-		Vec a = direction(h), b = direction(candidate);
-		double turn = Math.atan2(cross(b, a), dot(a, b));
-		return turn < 0 ? turn + 2 * Math.PI : turn;
-	}
-
-	private static Vec direction(HalfEdge h) {
-		Curve c = h.edge().curve();
-		return h == h.edge().forward() ? c.tangent(c.min()) : mul(c.tangent(c.max()), -1);
 	}
 
 	private List<HalfEdge> walk(HalfEdge first, Set<HalfEdge> seen) {
@@ -277,7 +224,7 @@ final class Topology implements GraphView {
 			h = h.next().orElse(null);
 		}
 		if (h != null && h != first) {
-			throw new VoronoiConstructionException("Boundary orbits overlap");
+			throw new DiscoveryFailure("Boundary orbits overlap");
 		}
 		return path;
 	}

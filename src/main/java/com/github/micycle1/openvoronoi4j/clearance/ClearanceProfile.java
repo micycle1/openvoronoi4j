@@ -39,11 +39,11 @@ public final class ClearanceProfile {
 	public ClearanceProfile(Edge edge) {
 		this.edge = edge;
 		curve = edge.curve();
-		if (curve instanceof Curve.Parabola) {
+		if (curve instanceof Curve.Parabola p) {
 			form = Form.PARABOLA;
 			coefficient = norm(curve.quadratic());
 			height = 0.25 / coefficient;
-			center = 0;
+			center = -p.shift();
 		} else if (edge.role() == Edge.Role.FEATURE_TRANSITION) {
 			// The local origin is the endpoint, regardless of which cell is on the left.
 			form = Form.POINT;
@@ -88,7 +88,7 @@ public final class ClearanceProfile {
 		}
 		return switch (form) {
 			case POINT -> Math.hypot(t - center, height);
-			case PARABOLA -> Math.fma(coefficient * t, t, height);
+			case PARABOLA -> Math.fma(coefficient * (t - center), t - center, height);
 			case LINE -> Math.abs(Math.fma(coefficient, t, height));
 		};
 	}
@@ -203,7 +203,7 @@ public final class ClearanceProfile {
 		} else {
 			t = switch (form) {
 				case POINT -> center + sign * Math.sqrt(radius - height) * Math.sqrt(radius) * Math.sqrt(1 + height / radius);
-				case PARABOLA -> sign * Math.sqrt(radius - height) / Math.sqrt(coefficient);
+				case PARABOLA -> center + sign * Math.sqrt(radius - height) / Math.sqrt(coefficient);
 				case LINE -> (sign * Math.copySign(radius, coefficient) - height) / coefficient;
 			};
 			t = Math.max(lo, Math.min(hi, t));

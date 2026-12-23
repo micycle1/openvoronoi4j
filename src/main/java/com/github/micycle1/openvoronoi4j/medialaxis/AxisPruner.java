@@ -145,9 +145,9 @@ final class AxisPruner {
 	// also contains contacts belonging to other branches.
 	private static double opening(Edge edge) {
 		Curve c = edge.curve();
-		if (c instanceof Curve.Parabola) {
+		if (c instanceof Curve.Parabola p) {
 			// With focal length f the half-angle has tangent 2f / |t|.
-			double t = clampToCurve(c, 0);
+			double t = clampToCurve(c, -p.shift()) + p.shift();
 			return 2 * Math.atan2(0.5 / norm(c.quadratic()), Math.abs(t));
 		}
 		if (edge.firstFeature() instanceof Feature.Point a && edge.secondFeature().orElseThrow() instanceof Feature.Point b) {

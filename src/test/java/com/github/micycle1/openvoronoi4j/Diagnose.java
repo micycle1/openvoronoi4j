@@ -4,7 +4,7 @@ import java.io.BufferedReader;
 import java.nio.file.*;
 import java.util.*;
 
-import com.github.micycle1.openvoronoi4j.internal.construction.Refine;
+import com.github.micycle1.openvoronoi4j.internal.construction.Frontier;
 import com.github.micycle1.openvoronoi4j.internal.numeric.Exact;
 import com.github.micycle1.openvoronoi4j.validation.ValidationLevel;
 
@@ -45,11 +45,11 @@ public final class Diagnose {
 		System.out.println(stages());
 	}
 
-	/** How often each precision stage decided a sign or finished a Newton solve. */
+	/** Polynomial sign decisions and construction comparisons requiring more precision. */
 	static String stages() {
 		var signs = java.util.Arrays.stream(Exact.decisions()).mapToObj(Long::toString).toList();
-		var solves = java.util.Arrays.stream(Refine.solves()).mapToObj(Long::toString).toList();
-		return "signs double/DD/quad/big = " + String.join("/", signs) + ", solves DD/quad/big = " + String.join("/", solves);
+		var escalations = java.util.Arrays.stream(Frontier.escalations()).mapToObj(Long::toString).toList();
+		return "signs double/DD/quad/big = " + String.join("/", signs) + ", construction signs interval/exact = " + String.join("/", escalations);
 	}
 
 	static StressTest.Input load(String file) throws Exception {

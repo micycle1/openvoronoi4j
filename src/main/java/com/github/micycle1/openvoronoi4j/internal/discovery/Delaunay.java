@@ -2,7 +2,6 @@ package com.github.micycle1.openvoronoi4j.internal.discovery;
 
 import java.util.*;
 
-import com.github.micycle1.openvoronoi4j.VoronoiConstructionException;
 import com.github.micycle1.openvoronoi4j.geometry.Vec;
 import com.github.micycle1.openvoronoi4j.internal.numeric.Exact;
 
@@ -303,7 +302,7 @@ public final class Delaunay {
 				return s;
 			}
 		}
-		throw new VoronoiConstructionException("Delaunay location failed");
+		throw new DiscoveryFailure("Delaunay location failed");
 	}
 
 	private boolean conflict(int t, int p) {

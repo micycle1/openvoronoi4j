@@ -25,7 +25,15 @@ Analytic Voronoi curves and clearance geometry
 Immutable half-edge topology
 ```
 
-To build a diagram, OpenVoronoi4J first computes the Voronoi diagram of all points and segment endpoints (via a Delaunay triangulation), then inserts the segments one at a time, recomputing only the part of the diagram each one affects. Where double precision isn't enough to decide a geometric test reliably, it switches to higher-precision arithmetic. If construction fails on a small input, it retries with a slower brute-force method.
+OpenVoronoi4J first constructs the Delaunay dual of the points and segment endpoints. It then inserts each segment by updating the part of the diagram it affects. If incremental discovery misses a necessary contact, small inputs can fall back to all-pairs discovery.
+
+### Numerical behaviour
+
+The solver uses the supplied double coordinates. An almost-parallel pair can have a distant finite vertex, even if the original shape was a grid before rotation. Branches are restricted by polynomial inequalities. When the order of two roots is uncertain, the solver re-evaluates their defining expressions with binary interval arithmetic and, if necessary, exact signs of expressions containing square roots. Both discovery strategies use the same geometric tests.
+
+Coordinates and curve parameters in the published diagram are still doubles. Distinct vertices can round to the same position. Traverse the half-edges to determine incidence. A very short parabolic arc may use a local parameter origin, in which case the vertex parameter is `-parabola.shift()`. The five-argument constructor still uses a shift of zero. Use `curve.at(t)` and `curve.tangent(t)` to evaluate either representation.
+
+Construction checks that finite curve endpoints reach their vertices even with optional validation disabled. A diagram outside the representable range can raise `VoronoiConstructionException`. Full validation additionally checks incidence and distances against the input sites.
 
 ## Quick start
 

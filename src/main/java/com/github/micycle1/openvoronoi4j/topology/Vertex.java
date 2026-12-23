@@ -1,12 +1,9 @@
 package com.github.micycle1.openvoronoi4j.topology;
 
-import static com.github.micycle1.openvoronoi4j.internal.numeric.Vectors.*;
-
 import java.util.*;
 
 import org.locationtech.jts.geom.Coordinate;
 
-import com.github.micycle1.openvoronoi4j.geometry.Curve;
 import com.github.micycle1.openvoronoi4j.geometry.Vec;
 import com.github.micycle1.openvoronoi4j.site.Feature;
 import com.github.micycle1.openvoronoi4j.site.Site;
@@ -60,25 +57,8 @@ public final class Vertex {
 		return outgoing.isEmpty();
 	}
 
-	void sort() {
-		if (outgoing.size() < 2) {
-			return;
-		}
-		// Evaluate each angle once rather than in every comparison.
-		var spokes = new Spoke[outgoing.size()];
-		for (int i = 0; i < spokes.length; i++) {
-			HalfEdge h = outgoing.get(i);
-			Curve c = h.edge().curve();
-			Vec d = h == h.edge().forward() ? c.tangent(c.min()) : mul(c.tangent(c.max()), -1);
-			spokes[i] = new Spoke(h, Math.atan2(d.y(), d.x()));
-		}
-		Arrays.sort(spokes, Comparator.comparingDouble(Spoke::angle));
-		for (int i = 0; i < spokes.length; i++) {
-			outgoing.set(i, spokes[i].edge);
-		}
-	}
-
-	private record Spoke(HalfEdge edge, double angle) {
+	void sort(Comparator<HalfEdge> order) {
+		outgoing.sort(order);
 	}
 
 	/**

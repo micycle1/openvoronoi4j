@@ -4,7 +4,7 @@ import static com.github.micycle1.openvoronoi4j.internal.numeric.Vectors.*;
 
 import java.util.*;
 
-import com.github.micycle1.openvoronoi4j.VoronoiConstructionException;
+import com.github.micycle1.openvoronoi4j.internal.discovery.DiscoveryFailure;
 import com.github.micycle1.openvoronoi4j.geometry.Vec;
 
 /**
@@ -26,7 +26,7 @@ public final class HalfEdge {
 
 	void link(HalfEdge successor) {
 		if (next != null || successor.previous != null) {
-			throw new VoronoiConstructionException("Duplicate successor");
+			throw new DiscoveryFailure("Duplicate successor");
 		}
 		next = successor;
 		successor.previous = this;

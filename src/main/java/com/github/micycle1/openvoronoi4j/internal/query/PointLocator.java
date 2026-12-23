@@ -45,7 +45,7 @@ public final class PointLocator {
 				continue;
 			}
 			var env = new Envelope(c.at(c.min()).coordinate(), c.at(c.max()).coordinate());
-			for (double t : new double[] { -c.axis().x() / (2 * c.quadratic().x()), -c.axis().y() / (2 * c.quadratic().y()) }) {
+			for (double t : new double[] { -c.tangent(0).x() / (2 * c.quadratic().x()), -c.tangent(0).y() / (2 * c.quadratic().y()) }) {
 				if (t > c.min() && t < c.max()) {
 					env.expandToInclude(c.at(t).coordinate());
 				}
@@ -82,6 +82,8 @@ public final class PointLocator {
 		}
 		Site s = diagram.nearestSite(x, y).site();
 		Vec endpoint = s instanceof SegmentSite line ? Distances.endpoint(line, p) : s.closest(p);
+		Cell matched = null;
+		int matches = 0;
 		for (Cell c : diagram.cellsOf(s.id())) {
 			if (c.feature() instanceof Feature.Point v && !v.position().equals(endpoint)) {
 				continue;
@@ -95,9 +97,16 @@ public final class PointLocator {
 					continue;
 				}
 			}
+			matched = c;
+			matches++;
 			if (c.isUnbounded() || contains(c, p)) {
 				return new Location.CellLocation(c);
 			}
+		}
+		// A rounded generator can put a point on the wrong side in the ray
+		// test. A unique closest feature and side already identify the cell.
+		if (matches == 1) {
+			return new Location.CellLocation(matched);
 		}
 		throw new VoronoiConstructionException("No cell contains " + p);
 	}
@@ -130,7 +139,7 @@ public final class PointLocator {
 		int count = 0;
 		for (HalfEdge h : cell.halfEdges()) {
 			Curve c = h.edge().curve();
-			double split = -c.axis().y() / (2 * c.quadratic().y());
+			double split = -c.tangent(0).y() / (2 * c.quadratic().y());
 			double lo = c.min();
 			for (double hi : new double[] { split, c.max() }) {
 				if (!(hi > lo && hi <= c.max())) {

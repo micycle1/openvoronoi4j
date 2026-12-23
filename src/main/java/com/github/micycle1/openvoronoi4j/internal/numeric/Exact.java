@@ -8,8 +8,8 @@ import java.util.concurrent.atomic.LongAdder;
 import org.locationtech.jts.math.DD;
 
 /**
- * Staged arithmetic for signs of polynomials in double inputs and for small
- * Newton solves: double, then JTS {@code DD}, then {@link Quadruple}, then
+ * Staged arithmetic for signs of polynomials in double inputs.
+ * Tries double, then JTS {@code DD}, then {@link Quadruple}, then
  * exact {@link BigDecimal}.
  *
  * <p>
@@ -38,8 +38,8 @@ public final class Exact {
 	static final LongAdder[] DECIDED = { new LongAdder(), new LongAdder(), new LongAdder(), new LongAdder() };
 
 	/**
-	 * Ring operations of one stage. Division and square root are only for Newton
-	 * solves.
+	 * Arithmetic operations of one stage. Polynomial sign predicates
+	 * must avoid division and square root.
 	 */
 	public interface Arith<V> {
 		V of(double x);

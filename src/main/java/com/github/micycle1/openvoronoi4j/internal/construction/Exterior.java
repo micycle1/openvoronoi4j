@@ -5,12 +5,11 @@ import static com.github.micycle1.openvoronoi4j.internal.numeric.Vectors.*;
 
 import java.util.*;
 
-import com.github.micycle1.openvoronoi4j.VoronoiConstructionException;
+import com.github.micycle1.openvoronoi4j.internal.discovery.DiscoveryFailure;
 import com.github.micycle1.openvoronoi4j.geometry.Curve;
 import com.github.micycle1.openvoronoi4j.geometry.Vec;
 import com.github.micycle1.openvoronoi4j.internal.discovery.Delaunay;
 import com.github.micycle1.openvoronoi4j.internal.discovery.Wall;
-import com.github.micycle1.openvoronoi4j.internal.numeric.Directions;
 import com.github.micycle1.openvoronoi4j.site.Feature;
 import com.github.micycle1.openvoronoi4j.topology.Cell;
 
@@ -28,16 +27,7 @@ final class Exterior {
 
 	private final Map<Crossing, Ray> expected = new HashMap<>();
 
-	private final Directions directions;
-
-	Exterior(Directions directions) {
-		this.directions = directions;
-	}
-
 	private int turn(Vec a, Vec b, Vec c) {
-		if (directions != null && Directions.parallel(directions.of(a, b), directions.of(b, c))) {
-			return 0;
-		}
 		return Delaunay.orient(a.x(), a.y(), b.x(), b.y(), c.x(), c.y());
 	}
 
@@ -75,7 +65,7 @@ final class Exterior {
 		for (int i = 0; i < n; i++) {
 			Vec a = hull.get(i), b = hull.get((i + 1) % n);
 			Vec prev = hull.get((i + n - 1) % n), next = hull.get((i + 2) % n);
-			Vec direction = normal(directions == null ? unit(sub(a, b)) : directions.of(b, a));
+			Vec direction = normal(unit(sub(a, b)));
 			Label first = new Label(points.get(a), Cell.Side.POINT), last = new Label(points.get(b), Cell.Side.POINT);
 			Wall w = segments.get(Set.of(a, b));
 			if (w == null) {
@@ -98,7 +88,7 @@ final class Exterior {
 		var ray = expected.remove(new Crossing(before, after));
 		if (ray == null || !(curve instanceof Curve.Line) || dot(dir, ray.direction) < 0 || Math.abs(cross(dir, ray.direction)) > 64 * Math.ulp(1d)
 				|| Math.abs(cross(sub(curve.origin(), ray.through), dir)) > 128 * Math.ulp(1d)) {
-			throw new VoronoiConstructionException("Unexpected exterior contact " + before + " to " + after);
+			throw new DiscoveryFailure("Unexpected exterior contact " + before + " to " + after);
 		}
 	}
 
@@ -121,7 +111,7 @@ final class Exterior {
 			}
 		}
 		if (!expected.isEmpty()) {
-			throw new VoronoiConstructionException("Missing exterior contacts " + expected.keySet());
+			throw new DiscoveryFailure("Missing exterior contacts " + expected.keySet());
 		}
 		return extent;
 	}
