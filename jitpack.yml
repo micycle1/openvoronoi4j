@@ -1,5 +1,10 @@
 jdk:
   - openjdk17
-# Uses JitPack's own Maven, as the Maven wrapper it generates has a broken download URL
+# JitPack's own Maven is older than 3.6.3, which the build plugins need, and the
+# Maven wrapper it generates has a broken download URL
+before_install:
+  - sdk install maven 3.9.9
+  - sdk use maven 3.9.9
+  - mvn -v
 install:
   - mvn -B clean install -DskipTests
