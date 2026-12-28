@@ -2,10 +2,12 @@ package com.github.micycle1.openvoronoi4j.client;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 
 import org.junit.jupiter.api.Test;
+import org.locationtech.jts.coverage.CoverageValidator;
 import org.locationtech.jts.geom.*;
 import org.locationtech.jts.geom.util.AffineTransformation;
 import org.locationtech.jts.io.WKTReader;
@@ -117,6 +119,202 @@ class PolygonDiagramTest {
 		assertTrue(PolygonDiagram.of(reader.read("POLYGON EMPTY")).interiorCells().isEmpty());
 		assertThrows(IllegalArgumentException.class, () -> PolygonDiagram.of(reader.read("POINT (0 0)")));
 		assertThrows(IllegalArgumentException.class, () -> PolygonDiagram.of(reader.read("POLYGON ((0 0,2 2,0 2,2 0,0 0))")));
+	}
+
+	private static double area(List<Cell> cells) {
+		return cells.stream().map(c -> c.toPolygon(GF, 1e-4)).peek(p -> assertTrue(p.isValid())).mapToDouble(Geometry::getArea).sum();
+	}
+
+	// The last two rectangles share the polygon's envelope and cut through it.
+	// Holes and components touching at a vertex have both sides at one point.
+	@Test
+	void clippingKeepsInteriorAndExterior() throws Exception {
+		for (String wkt : List.of("POLYGON ((0 0,8 0,8 3,3 3,3 8,0 8,0 0))", "POLYGON ((0 0,10 0,10 10,5 4,0 10,0 0))",
+				"POLYGON ((0 0,12 0,12 12,0 12,0 0),(4 4,8 4,8 8,4 8,4 4))", "POLYGON ((0 0,10 0,10 10,0 10,0 0),(0 0,2 5,3 3,5 2,0 0))",
+				"MULTIPOLYGON (((0 0,10 0,10 10,5 4,0 10,0 0)),((10 10,20 10,20 20,14 15,10 10)))")) {
+			Geometry input = reader.read(wkt);
+			var domain = PolygonDiagram.of(input, BuildOptions.DEFAULT.withValidation(ValidationLevel.FULL));
+			var bounds = input.getEnvelopeInternal();
+			var wide = new Envelope(bounds);
+			wide.expandBy(5);
+			for (Envelope clip : List.of(wide, bounds, new Envelope(1.3, 6.1, 2.2, 6.7))) {
+				var clipped = domain.clipTo(clip);
+				assertEquals(clip, clipped.diagram().clipEnvelope().orElseThrow());
+				assertEquals(clipped.diagram().cells().size(), clipped.interiorCells().size() + clipped.exteriorCells().size());
+				double inside = input.intersection(GF.toGeometry(clip)).getArea();
+				assertEquals(inside, area(clipped.interiorCells()), 1e-2, wkt);
+				assertEquals(clip.getArea() - inside, area(clipped.exteriorCells()), 1e-2, wkt);
+				for (Cell cell : clipped.diagram().cells()) {
+					var point = cell.toPolygon(GF, 1e-4).getInteriorPoint();
+					assertEquals(input.contains(point), clipped.isInterior(cell), wkt);
+				}
+				assertEquals(domain.segments(), clipped.segments());
+				for (Edge e : clipped.interiorBisectors()) {
+					assertTrue(clipped.isInterior(e.leftCell().orElseThrow()) && clipped.isInterior(e.rightCell().orElseThrow()));
+				}
+			}
+			assertEquals(domain.interiorCells().size(), domain.clipTo(wide).interiorCells().size());
+			assertEquals(domain.interiorBisectors().size(), domain.clipTo(wide).interiorBisectors().size());
+			assertEquals(domain.interiorTransitions().size(), domain.clipTo(wide).interiorTransitions().size());
+		}
+	}
+
+	// Bisectors start at corners lying exactly on the rectangle. Recomputing those
+	// crossings from rounded curves used to add a second vertex beside the corner.
+	@Test
+	void clippingThroughPolygonCorners() {
+		var random = new Random(1);
+		var options = BuildOptions.DEFAULT.withValidation(ValidationLevel.FULL);
+		for (int i = 0; i < 200; i++) {
+			int n = 3 + random.nextInt(5);
+			var shell = new Coordinate[n + 1];
+			for (int k = 0; k < n; k++) {
+				double a = 2 * Math.PI * (k + .8 * random.nextDouble()) / n, r = 5 + 15 * random.nextDouble();
+				shell[k] = new Coordinate(100 + r * Math.cos(a), 100 + r * Math.sin(a));
+				if (i % 2 == 0) {
+					shell[k] = new Coordinate(Math.rint(shell[k].x), Math.rint(shell[k].y));
+				}
+			}
+			shell[n] = shell[0];
+			var input = GF.createPolygon(shell);
+			if (!input.isValid()) {
+				continue;
+			}
+			var domain = PolygonDiagram.of(input, options);
+			var through = new Envelope(shell[0], new Coordinate(100, 100));
+			for (Envelope clip : List.of(input.getEnvelopeInternal(), through)) {
+				if (clip.getArea() > 0) {
+					var clipped = domain.clipTo(clip);
+					double inside = input.intersection(GF.toGeometry(clip)).getArea();
+					assertEquals(inside, area(clipped.interiorCells()), 1e-2, input::toString);
+					assertEquals(clip.getArea() - inside, area(clipped.exteriorCells()), 1e-2, input::toString);
+				}
+			}
+		}
+	}
+
+	// The transition from (10, 0) runs along the rectangle. Its other end is
+	// published just inside, which the existing curves alone cannot resolve.
+	@Test
+	void clippingRebuildsWhenRoundedVerticesMissTheRectangle() throws Exception {
+		var input = reader.read("POLYGON ((0 0,10 0,10 5,60 5.01,10 5.02,10 10,0 10,0 0))");
+		var clip = input.getEnvelopeInternal();
+		var clipped = PolygonDiagram.of(input, BuildOptions.DEFAULT.withValidation(ValidationLevel.FULL)).clipTo(clip);
+		assertTrue(clipped.diagram().constructionStrategy().isPresent());
+		assertEquals(input.getArea(), area(clipped.interiorCells()), 1e-2);
+		assertEquals(clip.getArea() - input.getArea(), area(clipped.exteriorCells()), 1e-2);
+	}
+
+	@Test
+	void clippingAgainRestoresTheWholePolygon() throws Exception {
+		Geometry input = reader.read("POLYGON ((0 0,8 0,8 3,3 3,3 8,0 8,0 0))");
+		var domain = PolygonDiagram.of(input);
+		assertSame(domain, domain.unclipped());
+		// Misses the reflex corner, whose cell must be recognised again afterwards.
+		var small = domain.clipTo(new Envelope(5, 7, 1, 5));
+		assertTrue(small.interiorCells().stream().noneMatch(Cell::isPointCell));
+		var wide = small.clipTo(new Envelope(-5, 13, -5, 13));
+		assertSame(domain, wide.unclipped());
+		assertEquals(input.getArea(), area(wide.interiorCells()), 1e-2);
+		assertTrue(wide.interiorCells().stream().anyMatch(Cell::isPointCell));
+
+		var axis = domain.medialAxis();
+		for (var clipped : List.of(small, wide, domain.clipTo(input.getEnvelopeInternal()), domain.clipTo(new Envelope(20, 21, 20, 21)))) {
+			assertEquals(axis.edges(), clipped.medialAxis().edges());
+			assertEquals(axis.length(), clipped.medialAxis().length());
+		}
+	}
+
+	@Test
+	void clippingAwayFromThePolygonAndClippingEmptyInput() throws Exception {
+		var clip = new Envelope(20, 30, 20, 30);
+		var away = PolygonDiagram.of(reader.read("POLYGON ((0 0,8 0,8 3,3 3,3 8,0 8,0 0))")).clipTo(clip);
+		assertTrue(away.interiorCells().isEmpty());
+		assertEquals(clip.getArea(), area(away.exteriorCells()), 1e-2);
+		var empty = PolygonDiagram.of(reader.read("POLYGON EMPTY"));
+		assertTrue(empty.clipTo(clip).diagram().cells().isEmpty());
+		assertThrows(IllegalArgumentException.class, () -> empty.clipTo(new Envelope()));
+	}
+
+	@Test
+	void coveragesTileTheClipAndThePolygon() throws Exception {
+		var input = reader.read("POLYGON ((0 0,12 0,12 12,0 12,0 0),(4 4,8 4,8 8,4 8,4 4))");
+		var domain = PolygonDiagram.of(input);
+		assertEquals(input.getArea(), domain.interiorCoverage(GF, 1e-4).stream().mapToDouble(Geometry::getArea).sum(), 1e-2);
+		assertThrows(IllegalStateException.class, () -> domain.toCoverage(GF, 1e-4));
+		assertThrows(IllegalStateException.class, () -> domain.exteriorCoverage(GF, 1e-4));
+
+		var clip = new Envelope(-5, 17, -5, 17);
+		var clipped = domain.clipTo(clip);
+		var all = clipped.toCoverage(GF, 1e-4);
+		var inside = clipped.interiorCoverage(GF, 1e-4);
+		var outside = clipped.exteriorCoverage(GF, 1e-4);
+		assertEquals(clipped.diagram().cells().size(), all.size());
+		assertEquals(all.size(), inside.size() + outside.size());
+		assertTrue(CoverageValidator.isValid(all.toArray(Geometry[]::new)));
+		assertEquals(clip.getArea(), all.stream().mapToDouble(Geometry::getArea).sum(), 1e-9);
+		assertTrue(inside.stream().allMatch(p -> input.contains(p.getInteriorPoint())));
+		assertTrue(outside.stream().noneMatch(p -> input.contains(p.getInteriorPoint())));
+
+		assertThrows(IllegalArgumentException.class, () -> clipped.toCoverage(GF, 0));
+		assertTrue(PolygonDiagram.of(reader.read("POLYGON EMPTY")).toCoverage(GF, 1).isEmpty());
+	}
+
+	// A transition passes through the corner (84, 529) of the rectangle, up to
+	// rounding. The cell beyond it collapses to that point.
+	@Test
+	void coverageOmitsCollapsedCells() throws Exception {
+		var input = reader.read("POLYGON ((84 557,63 561,60 570,36 575,42 548,14 529,48 537,53 528,68 522,61 538,84 557))");
+		var clip = new Envelope(14, 84, 529, 557);
+		var clipped = PolygonDiagram.of(input).clipTo(clip);
+		var all = clipped.toCoverage(GF, 1e-3);
+		assertEquals(clipped.diagram().cells().size() - 1, all.size());
+		assertEquals(clip.getArea(), all.stream().mapToDouble(Geometry::getArea).sum(), 1e-6);
+	}
+
+	@Test
+	void segmentCoverageHalvesCorners() throws Exception {
+		var domain = PolygonDiagram.of(reader.read("POLYGON ((0 0,10 0,10 10,0 10,0 0))"));
+		assertThrows(IllegalStateException.class, () -> domain.segmentCoverage(GF, .01));
+		var regions = domain.clipTo(new Envelope(-5, 15, -5, 15)).segmentCoverage(GF, .01);
+		assertEquals(domain.segments(), List.copyOf(regions.keySet()));
+		var bottom = regions.get(domain.segments().stream().filter(s -> s.segmentIndex() == 0).findFirst().orElseThrow());
+		assertTrue(bottom.equalsTopo(reader.read("POLYGON ((-5 -5,15 -5,5 5,-5 -5))")), bottom::toString);
+		assertThrows(UnsupportedOperationException.class, regions::clear);
+		assertTrue(PolygonDiagram.of(reader.read("POLYGON EMPTY")).segmentCoverage(GF, 1).isEmpty());
+	}
+
+	// Four segments meet where the rings touch. The last input has a thin spike.
+	@Test
+	void segmentCoverageTilesTheClip() throws Exception {
+		for (String wkt : List.of("POLYGON ((0 0,10 0,10 10,5 4,0 10,0 0))", "POLYGON ((0 0,12 0,12 12,0 12,0 0),(4 4,8 4,8 8,4 8,4 4))",
+				"POLYGON ((0 0,10 0,10 10,0 10,0 0),(0 0,2 5,3 3,5 2,0 0))",
+				"MULTIPOLYGON (((0 0,10 0,10 10,5 4,0 10,0 0)),((10 10,20 10,20 20,14 15,10 10)))",
+				"POLYGON ((0 0,5 0,10 0,10 5,60 5.01,10 5.02,10 10,0 10,0 0))",
+				"POLYGON ((84 557,63 561,60 570,36 575,42 548,14 529,48 537,53 528,68 522,61 538,84 557))")) {
+			var input = reader.read(wkt);
+			var domain = PolygonDiagram.of(input);
+			var bounds = input.getEnvelopeInternal();
+			var wide = new Envelope(bounds);
+			wide.expandBy(5);
+			var window = new Envelope(bounds.centre(), new Coordinate(bounds.getMinX() - 1, bounds.getMinY() - 1));
+			for (var clip : List.of(wide, bounds, window)) {
+				for (double tolerance : new double[] { 1e-3, 1 }) {
+					var regions = domain.clipTo(clip).segmentCoverage(GF, tolerance);
+					var tiles = regions.values().toArray(Geometry[]::new);
+					assertTrue(CoverageValidator.isValid(tiles), wkt);
+					assertEquals(clip.getArea(), Arrays.stream(tiles).mapToDouble(Geometry::getArea).sum(), 1e-6, wkt);
+					if (clip == wide) {
+						assertEquals(domain.segments(), List.copyOf(regions.keySet()), wkt);
+						assertTrue(Arrays.stream(tiles).allMatch(Polygon.class::isInstance), wkt);
+					}
+				}
+				domain.clipTo(clip).segmentCoverage(GF, 1e-3).forEach((segment, region) -> {
+					var p = region.getInteriorPoint().getCoordinate();
+					assertEquals(domain.diagram().distance(p), domain.diagram().site(segment.siteId()).distance(new Vec(p)), 3e-3, wkt);
+				});
+			}
+		}
 	}
 
 	private static final GeometryFactory GF = new GeometryFactory();

@@ -10,7 +10,9 @@ import com.github.micycle1.openvoronoi4j.BuildOptions;
 import com.github.micycle1.openvoronoi4j.VoronoiBuilder;
 import com.github.micycle1.openvoronoi4j.VoronoiConstructionException;
 import com.github.micycle1.openvoronoi4j.VoronoiDiagram;
+import com.github.micycle1.openvoronoi4j.internal.geometry.PathSampler;
 import com.github.micycle1.openvoronoi4j.medialaxis.MedialAxis;
+import com.github.micycle1.openvoronoi4j.site.Feature;
 import com.github.micycle1.openvoronoi4j.site.SiteId;
 import com.github.micycle1.openvoronoi4j.topology.Cell;
 import com.github.micycle1.openvoronoi4j.topology.Edge;
@@ -34,9 +36,15 @@ import com.github.micycle1.openvoronoi4j.topology.HalfEdge;
  * testing the side label alone would miss part of the polygon. This class
  * follows cell adjacency from left-side cells without crossing the input
  * segments. It never samples curves or changes the diagram.
+ *
+ * <p>
+ * Outer exterior cells extend to infinity. Use {@link #clipTo(Envelope)} before
+ * converting them to JTS polygons with
+ * {@link #toCoverage(GeometryFactory, double)}.
  */
 public final class PolygonDiagram {
 	private final VoronoiDiagram diagram;
+	private final PolygonDiagram unclipped;
 	private final Map<SiteId, BoundarySegment> sources;
 	private final Set<Cell> inside;
 	private final List<Cell> interiorCells;
@@ -79,7 +87,8 @@ public final class PolygonDiagram {
 				}
 			}
 		}
-		return new PolygonDiagram(builder.build(), sources);
+		var diagram = builder.build();
+		return new PolygonDiagram(diagram, sources, walkInterior(diagram), null);
 	}
 
 	private static void addRing(VoronoiBuilder builder, Map<SiteId, BoundarySegment> sources, LinearRing ring, int polygon, int number) {
@@ -110,9 +119,7 @@ public final class PolygonDiagram {
 		}
 	}
 
-	private PolygonDiagram(VoronoiDiagram diagram, Map<SiteId, BoundarySegment> sources) {
-		this.diagram = diagram;
-		this.sources = Collections.unmodifiableMap(sources);
+	private static Set<Cell> walkInterior(VoronoiDiagram diagram) {
 		var queue = new ArrayDeque<Cell>();
 		var visited = new HashSet<Cell>();
 		for (Cell cell : diagram.cells()) {
@@ -135,7 +142,14 @@ public final class PolygonDiagram {
 				}
 			}
 		}
-		inside = Set.copyOf(visited);
+		return visited;
+	}
+
+	private PolygonDiagram(VoronoiDiagram diagram, Map<SiteId, BoundarySegment> sources, Set<Cell> inside, PolygonDiagram unclipped) {
+		this.diagram = diagram;
+		this.unclipped = unclipped == null ? this : unclipped;
+		this.sources = Collections.unmodifiableMap(sources);
+		this.inside = Set.copyOf(inside);
 		interiorCells = diagram.cells().stream().filter(inside::contains).toList();
 		exteriorCells = diagram.cells().stream().filter(c -> !inside.contains(c)).toList();
 		interiorBisectors = interiorEdges(Edge.Role.BISECTOR);
@@ -148,16 +162,73 @@ public final class PolygonDiagram {
 	}
 
 	/**
+	 * Bounds the cells by a rectangle, keeping site IDs and the division into
+	 * interior and exterior. If the rectangle contains the polygon, only exterior
+	 * cells change. Otherwise the interior cells are cut too, and those entirely
+	 * outside the rectangle are dropped.
+	 *
+	 * <pre>{@code
+	 * var view = polygon.getEnvelopeInternal();
+	 * view.expandBy(10);
+	 * var clipped = PolygonDiagram.of(polygon).clipTo(view);
+	 * List<Polygon> tiles = clipped.exteriorCoverage(factory, 0.01);
+	 * }</pre>
+	 *
+	 * <p>
+	 * Replaces any previous clip, so a second call can enlarge the domain. This
+	 * diagram stays unchanged. Cells and edges of the result are new objects.
+	 *
+	 * @throws IllegalArgumentException if the rectangle is empty, has zero area or
+	 *                                  its width and height do not have a finite
+	 *                                  sum
+	 * @see VoronoiDiagram#clipTo(Envelope)
+	 */
+	public PolygonDiagram clipTo(Envelope envelope) {
+		var clipped = unclipped.diagram.clipTo(envelope);
+		// The rectangle can cut the walk in walkInterior into separate pieces. At
+		// most one gap between the segments at a corner exceeds a half turn, so a
+		// point feature never owns cells on both sides of the boundary.
+		var corners = new HashSet<Feature>();
+		for (Cell cell : unclipped.interiorCells) {
+			if (cell.isPointCell()) {
+				corners.add(cell.feature());
+			}
+		}
+		var kept = new HashSet<Cell>();
+		for (Cell cell : clipped.cells()) {
+			if (cell.side() == Cell.Side.LEFT || corners.contains(cell.feature())) {
+				kept.add(cell);
+			}
+		}
+		return new PolygonDiagram(clipped, sources, kept, unclipped);
+	}
+
+	/**
+	 * The diagram of the whole plane that {@link #clipTo(Envelope)} started from,
+	 * or this diagram if it has no clip.
+	 */
+	public PolygonDiagram unclipped() {
+		return unclipped;
+	}
+
+	/**
 	 * Extracts the unpruned medial axis from this diagram. The result groups
 	 * {@link #interiorBisectors()} into directed paths and provides a coverage
 	 * without the seams between point and segment cells. Keep the result for
 	 * repeated queries. Each call constructs a new graph.
+	 *
+	 * <p>
+	 * A clip has no effect. The axis always covers the whole polygon, using the
+	 * edges and cells of {@link #unclipped()}.
 	 */
 	public MedialAxis medialAxis() {
 		return MedialAxis.of(this);
 	}
 
-	/** Full unbounded diagram of all shell and hole segments. */
+	/**
+	 * Diagram of all shell and hole segments. Covers the whole plane unless clipped
+	 * by {@link #clipTo(Envelope)}.
+	 */
 	public VoronoiDiagram diagram() {
 		return diagram;
 	}
@@ -199,9 +270,120 @@ public final class PolygonDiagram {
 		return interiorCells;
 	}
 
-	/** All remaining regions, including the insides of holes. */
+	/**
+	 * All remaining regions, including the insides of holes. The outer ones are
+	 * unbounded until {@link #clipTo(Envelope)} is called.
+	 */
 	public List<Cell> exteriorCells() {
 		return exteriorCells;
+	}
+
+	/**
+	 * All cells as JTS polygons, interior and exterior, in diagram cell order.
+	 * Neighbouring polygons use identical samples along shared edges. To combine
+	 * them use a GeometryCollection, since a MultiPolygon with shared edges is
+	 * invalid.
+	 *
+	 * <p>
+	 * Rounding or a coarse tolerance can flatten a tiny cell to a point or a line.
+	 * Such cells are left out, so positions in this list need not match
+	 * {@link VoronoiDiagram#cells()}.
+	 *
+	 * @param tolerance positive finite chord error in input units
+	 * @throws IllegalStateException if this diagram is not clipped and not empty.
+	 *                               Call this method on the diagram returned by
+	 *                               {@link #clipTo(Envelope)}.
+	 */
+	public List<Polygon> toCoverage(GeometryFactory factory, double tolerance) {
+		return coverage(diagram.cells(), factory, tolerance);
+	}
+
+	/**
+	 * The {@link #interiorCells()} as JTS polygons. As for
+	 * {@link #toCoverage(GeometryFactory, double)}, but needs no clip.
+	 */
+	public List<Polygon> interiorCoverage(GeometryFactory factory, double tolerance) {
+		return coverage(interiorCells, factory, tolerance);
+	}
+
+	/**
+	 * The {@link #exteriorCells()} as JTS polygons, including the insides of holes.
+	 * As for {@link #toCoverage(GeometryFactory, double)}, the diagram must be
+	 * clipped.
+	 *
+	 * @throws IllegalStateException if this diagram is not clipped and not empty
+	 */
+	public List<Polygon> exteriorCoverage(GeometryFactory factory, double tolerance) {
+		return coverage(exteriorCells, factory, tolerance);
+	}
+
+	/**
+	 * One region per input segment: the area closer to that segment than to any
+	 * other.
+	 *
+	 * <p>
+	 * The Voronoi diagram of a polygon's segments has two types of cell:
+	 * <ul>
+	 * <li>A segment cell is the area closest to one side of a segment.</li>
+	 * <li>A corner cell is the area closest to a corner, where two segments meet.
+	 * Both segments are equally close here.</li>
+	 * </ul>
+	 * {@link #toCoverage(GeometryFactory, double)} returns both types. This method
+	 * splits each corner cell in half, starting from the corner, and merges each
+	 * half into the segment cell next to it. It then merges the two cells of each
+	 * segment, one inside the polygon and one outside, into one region.
+	 *
+	 * <p>
+	 * For example, {@code toCoverage} gives 12 cells for a square: one inside and
+	 * one outside each segment, and one outside each corner. This method gives 4
+	 * regions, one per segment.
+	 *
+	 * <p>
+	 * Use it to split a wide stroke into one piece per segment, for example to
+	 * texture each piece in the direction of its segment:
+	 *
+	 * <pre>{@code
+	 * var stroke = polygon.buffer(5).difference(polygon.buffer(-5));
+	 * clipped.segmentCoverage(factory, 0.01).forEach((segment, region) -> {
+	 * 	System.out.println(segment.segmentIndex() + ": " + region.intersection(stroke));
+	 * });
+	 * }</pre>
+	 *
+	 * <p>
+	 * Neighbouring regions use identical samples along shared edges. If the clip
+	 * contains the whole input, each region is a single {@link Polygon}. Otherwise
+	 * the clip can cut one into a {@link MultiPolygon}. Segments without a visible
+	 * region are left out.
+	 *
+	 * @param tolerance positive finite chord error in input units
+	 * @return an unmodifiable map in the order of {@link #segments()}
+	 * @throws IllegalStateException if this diagram is not clipped and not empty
+	 */
+	public Map<BoundarySegment, Geometry> segmentCoverage(GeometryFactory factory, double tolerance) {
+		PathSampler.validate(tolerance);
+		requireBounded(diagram.cells());
+		var regions = SegmentTiles.build(this, factory, tolerance);
+		var result = new LinkedHashMap<BoundarySegment, Geometry>();
+		sources.forEach((id, segment) -> {
+			if (regions.containsKey(id)) {
+				result.put(segment, regions.get(id));
+			}
+		});
+		return Collections.unmodifiableMap(result);
+	}
+
+	private static void requireBounded(List<Cell> cells) {
+		if (cells.stream().anyMatch(Cell::isUnbounded)) {
+			throw new IllegalStateException("Exterior cells are unbounded; use the diagram returned by clipTo");
+		}
+	}
+
+	private static List<Polygon> coverage(List<Cell> cells, GeometryFactory factory, double tolerance) {
+		PathSampler.validate(tolerance);
+		requireBounded(cells);
+		// A closed ring needs three distinct positions to enclose any area.
+		return cells.stream().map(c -> PathSampler.coordinates(c.halfEdges(), tolerance)).filter(ring -> ring.length > 3).map(factory::createPolygon)
+				.toList();
 	}
 
 	/**

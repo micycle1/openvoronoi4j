@@ -45,10 +45,11 @@ public final class MedialAxis {
 
 	/**
 	 * Equivalent to {@link PolygonDiagram#medialAxis()}. Empty input gives an empty
-	 * graph.
+	 * graph. Any clip on the diagram is ignored.
 	 */
 	public static MedialAxis of(PolygonDiagram polygon) {
-		return new MedialAxis(polygon.interiorCells(), polygon.interiorBisectors(), List.of());
+		var whole = polygon.unclipped();
+		return new MedialAxis(whole.interiorCells(), whole.interiorBisectors(), List.of());
 	}
 
 	/**

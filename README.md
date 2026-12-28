@@ -98,6 +98,27 @@ MedialAxis pruned = axis.prune(Pruning.erosionThickness(1)); // drop insignifica
 MultiLineString lines = pruned.toGeometry(polygon.getFactory(), 0.01);
 ```
 
+Export the cells as polygons. Outer exterior cells extend to infinity, so clip the domain first (this returns a new domain):
+
+```java
+Envelope view = polygon.getEnvelopeInternal();
+view.expandBy(10);
+
+PolygonDiagram clipped = domain.clipTo(view);
+List<Polygon> all = clipped.toCoverage(polygon.getFactory(), 0.01);
+List<Polygon> inside = clipped.interiorCoverage(polygon.getFactory(), 0.01); // needs no clip
+List<Polygon> outside = clipped.exteriorCoverage(polygon.getFactory(), 0.01);
+```
+
+Corners have cells of their own. `segmentCoverage` instead gives one region per input segment, halving each corner cell along its bisector. Intersect the regions with a buffer to divide a wide stroke between the segments:
+
+```java
+Geometry stroke = polygon.buffer(1).difference(polygon.buffer(-1));
+
+clipped.segmentCoverage(polygon.getFactory(), 0.01).forEach((segment, region) ->
+    System.out.println(segment.segmentIndex() + ": " + region.intersection(stroke)));
+```
+
 For lines, `VoronoiDiagram` gives the medial axis of the space around them. Add a frame to enclose that space:
 
 ```java
