@@ -12,6 +12,8 @@ import com.github.micycle1.openvoronoi4j.site.Site;
 public final class Vertex {
 	private final Vec point;
 	private final List<HalfEdge> outgoing = new ArrayList<>();
+	// Owned by Topology during construction, null once published.
+	Vec event;
 
 	Vertex(Vec point) {
 		this.point = point;

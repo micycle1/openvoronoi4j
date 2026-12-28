@@ -21,12 +21,10 @@ final class Topology implements GraphView {
 	final Set<Edge> edges = Collections.unmodifiableSet(geometry.keySet());
 	final Set<Vertex> vertices = new LinkedHashSet<>();
 	final Set<Cell> cells = new LinkedHashSet<>();
-	private final Map<HalfEdge, Label> labels = new HashMap<>();
 	private final Map<Key, Set<HalfEdge>> byFeature = new HashMap<>();
 	private final Frontier frame;
 	private int nextCell;
 	private final Map<Vec, Vertex> events = new IdentityHashMap<>();
-	private final Map<Vertex, Vec> positions = new HashMap<>();
 
 	Topology(Frontier frame) {
 		this.frame = frame;
@@ -35,7 +33,24 @@ final class Topology implements GraphView {
 
 	@Override
 	public Piece geometry(Edge edge) {
-		return geometry.get(edge);
+		return edge.piece;
+	}
+
+	@Override
+	public Key key(HalfEdge edge) {
+		return edge.key;
+	}
+
+	/** Drops construction data from the elements before they are published. */
+	void release() {
+		for (Edge e : edges) {
+			e.piece = null;
+			for (HalfEdge h : List.of(e.forward(), e.reverse())) {
+				h.label = null;
+				h.key = null;
+			}
+		}
+		vertices.forEach(v -> v.event = null);
 	}
 
 	@Override
@@ -103,6 +118,7 @@ final class Topology implements GraphView {
 			}
 			var e = new Edge(frame.world(p.curve()), p.role(), a, b);
 			geometry.put(e, p);
+			e.piece = p;
 			attach(e.forward(), p.left(), changed);
 			attach(e.reverse(), p.right(), changed);
 		}
@@ -114,9 +130,8 @@ final class Topology implements GraphView {
 			for (int i = 0; i < v.degree(); i++) {
 				HalfEdge h = v.outgoing(i);
 				h.twin().unlinkNext();
-				Label label = labels.get(h);
-				if (label != null) {
-					changed.add(frame.key(label.feature()));
+				if (h.key != null) {
+					changed.add(h.key);
 				}
 			}
 			connect(v);
@@ -133,11 +148,11 @@ final class Topology implements GraphView {
 	}
 
 	private void detach(HalfEdge h, Set<Vertex> stars, Set<Key> changed) {
-		Label label = labels.remove(h);
-		if (label != null) {
-			Key key = frame.key(label.feature());
-			changed.add(key);
-			byFeature.get(key).remove(h);
+		if (h.key != null) {
+			changed.add(h.key);
+			byFeature.get(h.key).remove(h);
+			h.label = null;
+			h.key = null;
 			cells.remove(h.cell().orElseThrow());
 			h.assign(null);
 		}
@@ -152,8 +167,9 @@ final class Topology implements GraphView {
 		if (label == null) {
 			return;
 		}
-		labels.put(h, label);
 		Key key = frame.key(label.feature());
+		h.label = label;
+		h.key = key;
 		changed.add(key);
 		byFeature.computeIfAbsent(key, k -> new LinkedHashSet<>()).add(h);
 	}
@@ -166,13 +182,13 @@ final class Topology implements GraphView {
 		for (HalfEdge h : boundary) {
 			h.cell().ifPresent(cells::remove);
 			if (h.source().isEmpty()) {
-				open.computeIfAbsent(labels.get(h), k -> new ArrayList<>()).addAll(walk(h, seen));
+				open.computeIfAbsent(h.label, k -> new ArrayList<>()).addAll(walk(h, seen));
 			}
 		}
 		open.forEach(this::cell);
 		for (HalfEdge h : boundary) {
 			if (!seen.contains(h)) {
-				cell(labels.get(h), walk(h, seen));
+				cell(h.label, walk(h, seen));
 			}
 		}
 	}
@@ -184,7 +200,7 @@ final class Topology implements GraphView {
 		Vertex v = events.computeIfAbsent(p, event -> {
 			var created = new Vertex(frame.world(event));
 			vertices.add(created);
-			positions.put(created, event);
+			created.event = event;
 			return created;
 		});
 		stars.add(v);
@@ -193,24 +209,25 @@ final class Topology implements GraphView {
 
 	private void retire(Vertex v) {
 		vertices.remove(v);
-		events.remove(positions.remove(v));
+		events.remove(v.event);
+		v.event = null;
 	}
 
 	private void connect(Vertex v) {
-		v.sort((a, b) -> Frontier.compareDirections(geometry.get(a.edge()), a == a.edge().forward(),
-				geometry.get(b.edge()), b == b.edge().forward()));
+		v.sort((a, b) -> Frontier.compareDirections(a.edge().piece, a == a.edge().forward(),
+				b.edge().piece, b == b.edge().forward()));
 		// A face on the left of an incoming half-edge continues along the
 		// first matching outgoing half-edge clockwise from its twin.
 		for (int i = 0; i < v.degree(); i++) {
 			HalfEdge in = v.outgoing(i).twin();
-			Label label = labels.get(in);
+			Label label = in.label;
 			int j = i;
 			do {
 				j = j == 0 ? v.degree() - 1 : j - 1;
-			} while (j != i && !Objects.equals(label, labels.get(v.outgoing(j))));
+			} while (j != i && !Objects.equals(label, v.outgoing(j).label));
 			if (j == i) {
 				throw new DiscoveryFailure("Open boundary at " + v.point() + " for " + label + " incident "
-						+ v.outgoing().stream().map(e -> e.edge().role() + ":" + labels.get(e)).toList());
+						+ v.outgoing().stream().map(e -> e.edge().role() + ":" + e.label).toList());
 			}
 			in.link(v.outgoing(j));
 		}

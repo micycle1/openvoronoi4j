@@ -4,7 +4,9 @@ import static com.github.micycle1.openvoronoi4j.internal.numeric.Vectors.*;
 
 import java.util.*;
 
+import com.github.micycle1.openvoronoi4j.internal.construction.Frontier;
 import com.github.micycle1.openvoronoi4j.internal.discovery.DiscoveryFailure;
+import com.github.micycle1.openvoronoi4j.internal.discovery.Key;
 import com.github.micycle1.openvoronoi4j.geometry.Vec;
 
 /**
@@ -15,6 +17,9 @@ public final class HalfEdge {
 	private final Vertex source;
 	private HalfEdge next, previous;
 	private Cell cell;
+	// Owned by Topology during construction, null once published.
+	Frontier.Label label;
+	Key key;
 
 	HalfEdge(Edge edge, Vertex source) {
 		this.edge = edge;

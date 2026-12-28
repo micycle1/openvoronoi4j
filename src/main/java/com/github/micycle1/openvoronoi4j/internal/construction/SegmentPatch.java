@@ -44,7 +44,7 @@ public final class SegmentPatch implements CandidateGraph {
 				if (e.role() == Edge.Role.GENERATOR) {
 					continue;
 				}
-				Key other = frame.key(h.twin().cell().orElseThrow().feature());
+				Key other = topology.key(h.twin());
 				if (other instanceof Key.Point v) {
 					contacts.add(v.position());
 				}
@@ -130,7 +130,7 @@ public final class SegmentPatch implements CandidateGraph {
 			if (!visited.add(cell)) {
 				continue;
 			}
-			reached.add(frame.key(cell.feature()));
+			reached.add(topology.key(cell.halfEdges().get(0)));
 			for (HalfEdge h : cell.halfEdges()) {
 				Edge edge = h.edge();
 				if (!tested.add(edge)) {
@@ -164,6 +164,7 @@ public final class SegmentPatch implements CandidateGraph {
 		if (e.section() == null) return 0;
 		var locus = e.section().locus();
 		var span = e.section().span();
+		if (locus.misses(s, span)) return 0;
 		var losses = locus.conflicts(frame.line(s), span);
 		if (!losses.isEmpty() && patch != null) {
 			Domain keep = new Domain(span);

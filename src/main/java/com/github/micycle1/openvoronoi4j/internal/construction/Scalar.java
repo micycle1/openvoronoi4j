@@ -109,6 +109,11 @@ final class Scalar implements Comparable<Scalar> {
 		return new Scalar(v, bound(v, v > 0 ? error / v : Math.sqrt(error)), 'r', this, null);
 	}
 
+	/** Bound on the absolute difference between value and the exact result. */
+	double error() {
+		return error;
+	}
+
 	int sign() {
 		if (error == 0) return value == 0 ? 0 : value > 0 ? 1 : -1;
 		if (Math.abs(value) > error) return value > 0 ? 1 : -1;

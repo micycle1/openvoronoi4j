@@ -41,6 +41,7 @@ public final class DiagramConstruction {
 				var graph = new Topology(frontier);
 				int count = source == null ? graph.finish(options.maxWindowExpansions()) : 0;
 				requireAttached(graph.edges, sites);
+				graph.release();
 				var diagnostics = new BuildDiagnostics(source == null ? Optional.of(strategy) : Optional.empty(), count, Optional.ofNullable(reason));
 				return new Result(List.copyOf(graph.edges), List.copyOf(graph.vertices), List.copyOf(graph.cells), frontier.features(), diagnostics);
 			} catch (DiscoveryFailure failure) {

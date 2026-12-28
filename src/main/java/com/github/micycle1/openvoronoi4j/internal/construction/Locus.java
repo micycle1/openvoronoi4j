@@ -200,6 +200,94 @@ final class Locus {
 		if (!d.empty()) d.positive(project(s.b, s.d).neg(), true);
 	}
 
+	/**
+	 * Bounds a finite span in doubles, to dismiss distant competitors without
+	 * building expressions. The span lies in the triangle of its ends and Bezier
+	 * control point. The distance to the locus's own features is convex along it, so
+	 * the larger end value is its maximum. Uncertain answers are always false.
+	 */
+	private final class Reach {
+		final Span span;
+		private final double ax, ay, bx, by, cx, cy, distance, error;
+
+		Reach(Span span) {
+			this.span = span;
+			double s = span.lo().value, t = span.hi().value;
+			ax = o.x.value + s * (u.x.value + s * q.x.value);
+			ay = o.y.value + s * (u.y.value + s * q.y.value);
+			bx = o.x.value + t * (u.x.value + t * q.x.value);
+			by = o.y.value + t * (u.y.value + t * q.y.value);
+			cx = o.x.value + (s + t) / 2 * u.x.value + s * t * q.x.value;
+			cy = o.y.value + (s + t) / 2 * u.y.value + s * t * q.y.value;
+			// Largest parameter, then the errors of each term and of rounding here.
+			double m = Math.max(Math.abs(s) + span.lo().error(), Math.abs(t) + span.hi().error());
+			double du = size(u), dq = size(q);
+			double inherited = error(o) + m * (error(u) + m * error(q)) + (span.lo().error() + span.hi().error()) * (du + error(u) + 2 * m * (dq + error(q)));
+			// Sites lie in a unit box around the origin or, untranslated, near o.
+			double magnitude = 1 + size(o) + m * (du + m * dq) + (focus != null ? size(focus) : size(wall.wall.a()));
+			error = 4 * inherited + 0x1p-44 * magnitude;
+			distance = focus != null ? Math.max(Math.hypot(ax - focus.x(), ay - focus.y()), Math.hypot(bx - focus.x(), by - focus.y()))
+					: Math.max(Math.abs(height(wall.wall, ax, ay)), Math.abs(height(wall.wall, bx, by)));
+		}
+
+		private static double size(XY p) {
+			return Math.abs(p.x.value) + Math.abs(p.y.value);
+		}
+
+		private static double size(Vec p) {
+			return Math.abs(p.x()) + Math.abs(p.y());
+		}
+
+		private static double error(XY p) {
+			return p.x.error() + p.y.error();
+		}
+
+		private static double height(Wall w, double x, double y) {
+			return (x - w.a().x()) * w.n().x() + (y - w.a().y()) * w.n().y();
+		}
+
+		private static double along(Wall w, double x, double y) {
+			return (x - w.a().x()) * w.u().x() + (y - w.a().y()) * w.u().y();
+		}
+
+		/** True if w is certainly nowhere closer, or its strip is never entered. */
+		boolean misses(Wall w) {
+			double margin = error + 0x1p-44 * (size(w.a()) + size(w.b()));
+			double a = along(w, ax, ay), b = along(w, bx, by), c = along(w, cx, cy);
+			if (Math.max(a, Math.max(b, c)) < -margin || Math.min(a, Math.min(b, c)) > w.length() + margin) return true;
+			a = height(w, ax, ay);
+			b = height(w, bx, by);
+			c = height(w, cx, cy);
+			double limit = distance + 2 * margin;
+			return Math.min(a, Math.min(b, c)) > limit || Math.max(a, Math.max(b, c)) < -limit;
+		}
+
+		/** True if p is certainly nowhere closer. */
+		boolean misses(Vec p) {
+			double margin = error + 0x1p-44 * size(p);
+			// Distance from p to the disk around the triangle.
+			double x = (ax + bx) / 2, y = (ay + by) / 2;
+			double radius = Math.max(Math.hypot(ax - bx, ay - by) / 2, Math.hypot(cx - x, cy - y));
+			if (Math.hypot(p.x() - x, p.y() - y) - radius > distance + 4 * margin) return true;
+			if (focus == null) return false;
+			// Signed distance beyond the bisector of p and the focus.
+			double dx = p.x() - focus.x(), dy = p.y() - focus.y(), length = Math.hypot(dx, dy);
+			double mx = focus.x() + dx / 2, my = focus.y() + dy / 2;
+			double limit = -2 * margin * length;
+			return (ax - mx) * dx + (ay - my) * dy < limit && (bx - mx) * dx + (by - my) * dy < limit && (cx - mx) * dx + (cy - my) * dy < limit;
+		}
+	}
+
+	private Reach reach(Span span) {
+		return span.lo() == null || span.hi() == null ? null : new Reach(span);
+	}
+
+	/** True if the wall certainly wins nowhere on the span. */
+	boolean misses(Wall w, Span span) {
+		var reach = reach(span);
+		return reach != null && reach.misses(w);
+	}
+
 	// Compute where s wins strictly. The two signed factors of the
 	// height difference are quadratic even on a parabolic branch.
 	List<Span> conflicts(Line s, Span span) {
@@ -225,14 +313,22 @@ final class Locus {
 		return result;
 	}
 
+	private Reach refresh(Reach reach, Domain active) {
+		Span span = active.extent();
+		return reach != null && reach.span.lo() == span.lo() && reach.span.hi() == span.hi() ? reach : reach(span);
+	}
+
 	void trace(Competitors blockers, List<Piece> output) {
 		Domain active = new Domain(Domain.ALL);
 		if (wall != null && role != FEATURE_TRANSITION) strip(active, wall);
 		if (other != null) strip(active, other);
 		XY f = focus == null ? null : frame.position(focus);
+		Reach reach = null;
 		for (Vec p : blockers.points()) {
 			if (active.empty()) return;
 			if (p.equals(focus) || p.equals(second) || wall != null && wall.wall.owns(p) || other != null && other.wall.owns(p)) continue;
+			reach = refresh(reach, active);
+			if (reach != null && reach.misses(p)) continue;
 			XY x = frame.position(p);
 			if (focus != null) {
 				active.positive(project(f.add(x).div(TWO), f.sub(x)), false);
@@ -249,6 +345,8 @@ final class Locus {
 				continuation = frame.line(w);
 				continue;
 			}
+			reach = refresh(reach, active);
+			if (reach != null && reach.misses(w)) continue;
 			for (Span loss : conflicts(frame.line(w), active.extent())) active.remove(loss);
 		}
 		for (Span span : active.spans()) {

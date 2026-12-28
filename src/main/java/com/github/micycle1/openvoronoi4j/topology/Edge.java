@@ -5,6 +5,7 @@ import java.util.*;
 import com.github.micycle1.openvoronoi4j.clearance.ClearanceProfile;
 import com.github.micycle1.openvoronoi4j.geometry.Curve;
 import com.github.micycle1.openvoronoi4j.geometry.Vec;
+import com.github.micycle1.openvoronoi4j.internal.construction.Frontier;
 import com.github.micycle1.openvoronoi4j.site.Feature;
 
 /**
@@ -27,6 +28,8 @@ public final class Edge {
 	private final Curve curve;
 	private final Role role;
 	private final HalfEdge forward, reverse;
+	// Owned by Topology during construction, null once published.
+	Frontier.Piece piece;
 
 	Edge(Curve curve, Role role, Vertex a, Vertex b) {
 		this.curve = curve;

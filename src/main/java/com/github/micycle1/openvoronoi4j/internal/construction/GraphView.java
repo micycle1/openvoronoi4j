@@ -14,4 +14,7 @@ public interface GraphView {
 	Collection<HalfEdge> incident(Key feature);
 
 	Frontier.Piece geometry(Edge edge);
+
+	/** Feature on the left of the half-edge. */
+	Key key(HalfEdge edge);
 }
