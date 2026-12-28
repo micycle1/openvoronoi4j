@@ -357,6 +357,23 @@ public final class Frontier {
 		clip(new Piece(normalized, edge.role(), left, right, start, end), box);
 	}
 
+	private boolean touches(Vec endpoint, boolean x, double value) {
+		if (endpoint == null) return false;
+		XY p = position(endpoint);
+		return (x ? p.x() : p.y()).compareTo(Scalar.of(value)) == 0;
+	}
+
+	// An endpoint lying on a side is a root of its inequality, but the rounded
+	// curve can cross just beside it and add a second contact. Divide by the
+	// known factors, which are positive inside the span.
+	private static Polynomial deflate(Polynomial p, Scalar lo, Scalar hi) {
+		if (lo != null && hi != null) {
+			return new Polynomial(p.a().neg(), Scalar.ZERO, Scalar.ZERO);
+		}
+		var quotient = new Polynomial(p.b().add(p.a().mul(lo != null ? lo : hi)), p.a(), Scalar.ZERO);
+		return lo != null ? quotient : quotient.neg();
+	}
+
 	private void clip(Piece piece, Envelope bounds) {
 		Curve c = piece.curve;
 		var section = piece.section;
@@ -378,7 +395,9 @@ public final class Frontier {
 				p = new Polynomial(Scalar.of(x ? c.origin().x() : c.origin().y()).sub(Scalar.of(value)),
 						Scalar.of(x ? u.x() : u.y()), Scalar.of(x ? q.x() : q.y()));
 			}
-			domain.positive(lower ? p : p.neg(), true, true);
+			p = lower ? p : p.neg();
+			boolean start = touches(piece.start, x, value), end = touches(piece.end, x, value);
+			domain.positive(start || end ? deflate(p, start ? span.lo() : null, end ? span.hi() : null) : p, true, !(start || end));
 			if (domain.empty()) return;
 			for (Span part : domain.spans()) {
 				for (Scalar t : new Scalar[] {part.lo(), part.hi()}) {

@@ -44,7 +44,13 @@ public final class DiagramConstruction {
 				var diagnostics = new BuildDiagnostics(source == null ? Optional.of(strategy) : Optional.empty(), count, Optional.ofNullable(reason));
 				return new Result(List.copyOf(graph.edges), List.copyOf(graph.vertices), List.copyOf(graph.cells), frontier.features(), diagnostics);
 			} catch (DiscoveryFailure failure) {
-				if (source != null || strategy == ConstructionStrategy.EXHAUSTIVE || options.maxFallbackSites() == 0) {
+				if (source != null) {
+					// Published vertices are rounded, so one can miss a side of the
+					// rectangle that it should lie on. Construction clips exact events.
+					source = null;
+					continue;
+				}
+				if (strategy == ConstructionStrategy.EXHAUSTIVE || options.maxFallbackSites() == 0) {
 					throw failure;
 				}
 				if (sites.size() > options.maxFallbackSites()) {

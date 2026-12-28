@@ -177,6 +177,11 @@ public final class VoronoiDiagram {
 	 * Creates a diagram bounded by the supplied rectangle, preserving site IDs.
 	 * Replaces any previous clip, so a second call can enlarge the domain.
 	 * Nearest-site queries still consider all original sites everywhere.
+	 *
+	 * <p>
+	 * Normally cuts the existing curves. If rounding makes that ambiguous, the
+	 * diagram is rebuilt from its sites, and {@link #constructionStrategy()} is then
+	 * present.
 	 */
 	public VoronoiDiagram clipTo(Envelope envelope) {
 		VoronoiBuilder.validateClip(envelope);
