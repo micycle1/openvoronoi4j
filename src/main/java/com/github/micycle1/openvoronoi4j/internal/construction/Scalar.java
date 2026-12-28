@@ -249,8 +249,12 @@ final class Scalar implements Comparable<Scalar> {
 			case '-' -> new Bounds(x.lo.subtract(y.hi), x.hi.subtract(y.lo));
 			case '*' -> x.multiply(y);
 			case '/' -> x.divide(y);
-			default -> new Bounds(x.lo.max(BigInteger.ZERO).shiftLeft(Bounds.BITS).sqrt(),
-					x.hi.max(BigInteger.ZERO).shiftLeft(Bounds.BITS).sqrt().add(BigInteger.ONE));
+			default -> {
+				BigInteger lo = Bounds.root(x.lo);
+				// Radicands such as squared lengths are often exact.
+				BigInteger hi = x.lo.equals(x.hi) ? lo : Bounds.root(x.hi);
+				yield new Bounds(lo, hi.add(BigInteger.ONE));
+			}
 		};
 	}
 
@@ -265,6 +269,10 @@ final class Scalar implements Comparable<Scalar> {
 			BigInteger m = BigInteger.valueOf(n < 0 ? -mantissa : mantissa);
 			int shift = BITS + Math.max(1, exp) - 1075;
 			return new Bounds(m.shiftLeft(shift), m.negate().shiftLeft(shift).negate());
+		}
+
+		static BigInteger root(BigInteger n) {
+			return n.max(BigInteger.ZERO).shiftLeft(BITS).sqrt();
 		}
 
 		Bounds multiply(Bounds b) {

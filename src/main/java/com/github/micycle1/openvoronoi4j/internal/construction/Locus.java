@@ -116,7 +116,15 @@ final class Locus {
 		this.other = other;
 		this.role = role;
 		this.sense = sense;
-		radius = wall == null ? null : project(wall.a, wall.normal);
+		if (wall == null) {
+			radius = null;
+		} else {
+			// Measure from the endpoint where the locus starts, if any. The
+			// constant term is then ZERO itself instead of a product with
+			// the normal that needs exact radicals to be recognised as zero.
+			boolean end = o == wall.b || role == FEATURE_TRANSITION && wall.wall.b().equals(focus);
+			radius = project(end ? wall.b : wall.a, wall.normal);
+		}
 	}
 
 	static Locus points(Frontier frame, Vec a, Vec b) {
