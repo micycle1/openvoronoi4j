@@ -11,7 +11,6 @@ import org.locationtech.jts.geom.Polygon;
 import com.github.micycle1.openvoronoi4j.VoronoiConstructionException;
 import com.github.micycle1.openvoronoi4j.geometry.Vec;
 import com.github.micycle1.openvoronoi4j.internal.geometry.PathSampler;
-import com.github.micycle1.openvoronoi4j.polygon.PolygonDiagram;
 import com.github.micycle1.openvoronoi4j.site.Site;
 import com.github.micycle1.openvoronoi4j.topology.*;
 
@@ -30,11 +29,11 @@ public final class MedialRegion {
 	private final List<Cell> cells;
 	private final List<List<HalfEdge>> boundaries;
 
-	static List<MedialRegion> extract(PolygonDiagram polygon, List<Edge> retained) {
+	static List<MedialRegion> extract(List<Cell> interior, List<Edge> retained) {
 		Set<Edge> barriers = new HashSet<>(retained);
 		var result = new ArrayList<MedialRegion>();
 		var seen = new HashSet<Cell>();
-		for (Cell seed : polygon.interiorCells()) {
+		for (Cell seed : interior) {
 			if (!seen.add(seed)) {
 				continue;
 			}

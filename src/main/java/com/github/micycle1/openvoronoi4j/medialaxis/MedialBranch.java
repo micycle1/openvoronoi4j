@@ -2,6 +2,7 @@ package com.github.micycle1.openvoronoi4j.medialaxis;
 
 import java.util.List;
 
+import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.LineString;
 
@@ -137,9 +138,14 @@ public final class MedialBranch {
 
 	/**
 	 * Samples in path order with a positive finite chord error tolerance in input
-	 * units.
+	 * units. A branch too short to resolve in double precision gives a zero-length
+	 * line of two equal points.
 	 */
 	public LineString toLineString(GeometryFactory factory, double tolerance) {
-		return factory.createLineString(PathSampler.coordinates(path, tolerance));
+		var points = PathSampler.coordinates(path, tolerance);
+		if (points.length == 1) {
+			points = new Coordinate[] { points[0], points[0].copy() };
+		}
+		return factory.createLineString(points);
 	}
 }

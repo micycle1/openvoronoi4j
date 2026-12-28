@@ -98,6 +98,20 @@ MedialAxis pruned = axis.prune(Pruning.erosionThickness(1)); // drop insignifica
 MultiLineString lines = pruned.toGeometry(polygon.getFactory(), 0.01);
 ```
 
+For lines, `VoronoiDiagram` gives the medial axis of the space around them. Add a frame to enclose that space:
+
+```java
+Envelope frame = network.getEnvelopeInternal();
+frame.expandBy(10);
+
+MedialAxis around = VoronoiDiagram.builder()
+        .addGeometry(network)
+        .addGeometry(network.getFactory().toGeometry(frame))
+        .build()
+        .medialAxis()
+        .prune(Pruning.erosionThickness(1));
+```
+
 ## Pocketing
 
 Generate spiral tool paths for clearing out a polygon (pocket machining).

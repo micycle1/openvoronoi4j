@@ -10,9 +10,11 @@ import org.locationtech.jts.geom.*;
 import org.locationtech.jts.io.WKTReader;
 import org.locationtech.jts.operation.union.UnaryUnionOp;
 
+import com.github.micycle1.openvoronoi4j.VoronoiDiagram;
 import com.github.micycle1.openvoronoi4j.geometry.Curve;
 import com.github.micycle1.openvoronoi4j.geometry.Vec;
 import com.github.micycle1.openvoronoi4j.medialaxis.*;
+import com.github.micycle1.openvoronoi4j.medialaxis.pruning.Pruning;
 import com.github.micycle1.openvoronoi4j.polygon.PolygonDiagram;
 import com.github.micycle1.openvoronoi4j.topology.*;
 
@@ -210,5 +212,66 @@ class MedialAxisTest {
 		assertTrue(axis.toGeometry(FACTORY, .1).isEmpty());
 		assertThrows(IllegalArgumentException.class, () -> axis.toCoverage(FACTORY, 0));
 		assertThrows(IllegalArgumentException.class, () -> axis.toGeometry(FACTORY, Double.NaN));
+	}
+
+	@Test
+	void diagramOfOutlineMatchesPolygonDiagram() throws Exception {
+		for (String wkt : List.of(RECT, ELBOW)) {
+			var expected = PolygonDiagram.of(read(wkt)).medialAxis();
+			var actual = VoronoiDiagram.builder().addGeometry(read(wkt)).build().medialAxis();
+			assertEquals(expected.branches().size(), actual.branches().size());
+			assertEquals(expected.regions().size(), actual.regions().size());
+			assertEquals(expected.length(), actual.length(), 1e-9);
+		}
+		// Without a notion of inside, the hole is a second enclosed area.
+		var frame = VoronoiDiagram.builder().addGeometry(read(FRAME)).build().medialAxis();
+		assertEquals(2, frame.components().size());
+	}
+
+	@Test
+	void axisSurroundsAnOpenNetwork() throws Exception {
+		// A junction, a separate line and an isolated point
+		var network = read("GEOMETRYCOLLECTION (MULTILINESTRING ((50 50,50 10),(50 50,15 80),(50 50,85 80),(10 10,20 40)), POINT (50 80))");
+		var frame = network.getEnvelopeInternal();
+		frame.expandBy(10);
+		var diagram = VoronoiDiagram.builder().addGeometry(network).addGeometry(FACTORY.toGeometry(frame)).build();
+		var axis = diagram.medialAxis();
+		assertEquals(axis.length(), MedialAxis.of(diagram).length());
+		var pruned = axis.prune(Pruning.erosionThickness(1));
+		assertEquals(1, pruned.components().size());
+		// One loop around each separate part of the network
+		assertEquals(3, pruned.components().get(0).cycleRank());
+		// Branches run into the corners of the junction but never cross a line.
+		assertEquals(read("POINT (50 50)"), pruned.toGeometry(FACTORY, .01).intersection(network.getGeometryN(0)));
+		for (var a : List.of(axis, pruned)) {
+			var tiles = a.toCoverage(FACTORY, .01);
+			assertTrue(tiles.stream().allMatch(Geometry::isValid));
+			assertEquals(frame.getArea(), tiles.stream().mapToDouble(Geometry::getArea).sum(), 1e-6);
+		}
+	}
+
+	@Test
+	void openOrEmptyDiagramHasNoAxisAndClippedOneIsRejected() throws Exception {
+		var open = VoronoiDiagram.builder().addGeometry(read("LINESTRING (0 0,10 0,10 10)")).build();
+		assertTrue(open.medialAxis().branches().isEmpty());
+		assertTrue(open.medialAxis().regions().isEmpty());
+		assertTrue(VoronoiDiagram.builder().build().medialAxis().branches().isEmpty());
+		var clipped = open.clipTo(new Envelope(-5, 15, -5, 15));
+		assertThrows(IllegalArgumentException.class, clipped::medialAxis);
+	}
+
+	@Test
+	void branchesTooShortToResolveStillExport() throws Exception {
+		// Rounding splits the centre of a circle into almost coincident junctions.
+		int unresolved = 0;
+		for (int i = 0; i < 10; i++) {
+			var axis = PolygonDiagram.of(FACTORY.createPoint(new Coordinate(500 + i / 7d, 300 + i / 3d)).buffer(10, 8)).medialAxis();
+			var lines = axis.toGeometry(FACTORY, .01);
+			assertEquals(axis.branches().size(), lines.getNumGeometries());
+			for (int j = 0; j < lines.getNumGeometries(); j++) {
+				unresolved += lines.getGeometryN(j).getLength() == 0 ? 1 : 0;
+			}
+		}
+		assertTrue(unresolved > 0);
 	}
 }

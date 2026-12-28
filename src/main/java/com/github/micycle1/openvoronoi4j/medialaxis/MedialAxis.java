@@ -4,18 +4,22 @@ import java.util.*;
 
 import org.locationtech.jts.geom.*;
 
+import com.github.micycle1.openvoronoi4j.VoronoiDiagram;
 import com.github.micycle1.openvoronoi4j.internal.geometry.PathSampler;
 import com.github.micycle1.openvoronoi4j.medialaxis.pruning.Pruning;
 import com.github.micycle1.openvoronoi4j.medialaxis.pruning.PruningMode;
 import com.github.micycle1.openvoronoi4j.medialaxis.pruning.PruningStrategy;
 import com.github.micycle1.openvoronoi4j.polygon.PolygonDiagram;
+import com.github.micycle1.openvoronoi4j.topology.Cell;
 import com.github.micycle1.openvoronoi4j.topology.Edge;
+import com.github.micycle1.openvoronoi4j.topology.HalfEdge;
 import com.github.micycle1.openvoronoi4j.topology.Vertex;
 
 /**
- * Medial axis of a polygon or multipolygon. The initial graph includes the
+ * Medial axis of a polygon or multipolygon, or of the space around lines and
+ * points inside a closed outline. The initial graph includes the
  * zero-radius tips at convex corners. Extracts the graph from an existing
- * polygon diagram without rebuilding it or sampling its curves.
+ * diagram without rebuilding it or sampling its curves.
  *
  * <pre>{@code
  * var axis = PolygonDiagram.of(polygon).medialAxis();
@@ -32,7 +36,7 @@ import com.github.micycle1.openvoronoi4j.topology.Vertex;
  * four.
  */
 public final class MedialAxis {
-	private final PolygonDiagram polygon;
+	private final List<Cell> cells;
 	private final List<Edge> edges;
 	private final List<MedialNode> nodes;
 	private final List<MedialBranch> branches;
@@ -44,17 +48,56 @@ public final class MedialAxis {
 	 * graph.
 	 */
 	public static MedialAxis of(PolygonDiagram polygon) {
-		return new MedialAxis(polygon, polygon.interiorBisectors(), List.of());
+		return new MedialAxis(polygon.interiorCells(), polygon.interiorBisectors(), List.of());
 	}
 
-	private MedialAxis(PolygonDiagram polygon, List<Edge> edges, List<Vertex> peaks) {
-		this.polygon = polygon;
+	/**
+	 * Equivalent to {@link VoronoiDiagram#medialAxis()}. Covers every area enclosed
+	 * by input segments, treating all sites as walls.
+	 *
+	 * @throws IllegalArgumentException if the diagram is clipped
+	 */
+	public static MedialAxis of(VoronoiDiagram diagram) {
+		if (diagram.clipEnvelope().isPresent()) {
+			throw new IllegalArgumentException("The medial axis requires an unclipped diagram");
+		}
+		var outside = outside(diagram);
+		var cells = diagram.cells().stream().filter(c -> !outside.contains(c)).toList();
+		var edges = diagram.bisectors().stream().filter(e -> !outside.contains(e.leftCell().orElseThrow())).toList();
+		return new MedialAxis(cells, edges, List.of());
+	}
+
+	// Everything reachable from infinity without crossing an input segment.
+	private static Set<Cell> outside(VoronoiDiagram diagram) {
+		var visited = new HashSet<Cell>();
+		var queue = new ArrayDeque<Cell>();
+		for (Cell cell : diagram.cells()) {
+			if (cell.isUnbounded()) {
+				visited.add(cell);
+				queue.add(cell);
+			}
+		}
+		while (!queue.isEmpty()) {
+			for (HalfEdge h : queue.remove().halfEdges()) {
+				if (h.edge().role() != Edge.Role.GENERATOR) {
+					Cell neighbor = h.oppositeCell().orElseThrow();
+					if (visited.add(neighbor)) {
+						queue.add(neighbor);
+					}
+				}
+			}
+		}
+		return visited;
+	}
+
+	private MedialAxis(List<Cell> cells, List<Edge> edges, List<Vertex> peaks) {
+		this.cells = cells;
 		this.edges = edges;
 		var graph = new MedialAxisBuilder(edges, peaks);
 		nodes = List.copyOf(graph.nodes);
 		branches = List.copyOf(graph.branches);
 		components = List.copyOf(graph.components);
-		regions = MedialRegion.extract(polygon, edges);
+		regions = MedialRegion.extract(cells, edges);
 	}
 
 	/**
@@ -90,7 +133,7 @@ public final class MedialAxis {
 	 */
 	public MedialAxis prune(PruningStrategy strategy, PruningMode mode) {
 		var retained = new AxisPruner(strategy, mode).retain(this);
-		return retained.size() == edges.size() ? this : new MedialAxis(polygon, retained, components.stream().map(MedialComponent::peak).toList());
+		return retained.size() == edges.size() ? this : new MedialAxis(cells, retained, components.stream().map(MedialComponent::peak).toList());
 	}
 
 	/**

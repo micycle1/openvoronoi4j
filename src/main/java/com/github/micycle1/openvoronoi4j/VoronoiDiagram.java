@@ -8,6 +8,8 @@ import org.locationtech.jts.index.strtree.STRtree;
 import com.github.micycle1.openvoronoi4j.geometry.Vec;
 import com.github.micycle1.openvoronoi4j.internal.query.*;
 import com.github.micycle1.openvoronoi4j.internal.validation.Validator;
+import com.github.micycle1.openvoronoi4j.medialaxis.MedialAxis;
+import com.github.micycle1.openvoronoi4j.polygon.PolygonDiagram;
 import com.github.micycle1.openvoronoi4j.query.Location;
 import com.github.micycle1.openvoronoi4j.query.NearestSite;
 import com.github.micycle1.openvoronoi4j.site.Feature;
@@ -270,6 +272,35 @@ public final class VoronoiDiagram {
 	 */
 	public List<Edge> bisectors() {
 		return edges.stream().filter(e -> e.role() == Edge.Role.BISECTOR).toList();
+	}
+
+	/**
+	 * Extracts the unpruned medial axis of every area enclosed by input segments.
+	 * All sites act as walls, including open lines and isolated points, and neither
+	 * side of a line is joined to the other through it. Space that reaches infinity
+	 * is left out, so the axis is empty if nothing is enclosed. To get the axis of
+	 * the space around an open network, add a frame:
+	 *
+	 * <pre>{@code
+	 * var frame = network.getEnvelopeInternal();
+	 * frame.expandBy(10);
+	 * var axis = VoronoiDiagram.builder()
+	 * 		.addGeometry(network)
+	 * 		.addGeometry(network.getFactory().toGeometry(frame))
+	 * 		.build()
+	 * 		.medialAxis()
+	 * 		.prune(Pruning.erosionThickness(1));
+	 * }</pre>
+	 *
+	 * <p>
+	 * Holes count as enclosed areas. Use {@link PolygonDiagram#medialAxis()} for
+	 * the interior of a polygon with holes. Keep the result for repeated queries.
+	 * Each call constructs a new graph.
+	 *
+	 * @throws IllegalArgumentException if this diagram is clipped
+	 */
+	public MedialAxis medialAxis() {
+		return MedialAxis.of(this);
 	}
 
 	/** Finite vertices, including vertices on the clip boundary. */
