@@ -10,6 +10,7 @@
 	<properties>
 		<maven.compiler.release>17</maven.compiler.release>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+		<predicates.version>0.1.0-SNAPSHOT</predicates.version>
 	</properties>
 	<repositories>
 		<repository>
@@ -18,6 +19,11 @@
 		</repository>
 	</repositories>
 	<dependencies>
+		<dependency>
+			<groupId>com.github.micycle1</groupId>
+			<artifactId>robust-predicates</artifactId>
+			<version>${predicates.version}</version>
+		</dependency>
 		<dependency>
 			<groupId>com.github.m-vokhm</groupId>
 			<artifactId>Quadruple</artifactId>
@@ -107,4 +113,42 @@
 			</plugin>
 		</plugins>
 	</build>
+	<profiles>
+		<profile>
+			<id>codegen</id>
+			<dependencies>
+				<dependency>
+					<groupId>com.github.micycle1</groupId>
+					<artifactId>robust-predicates-framework</artifactId>
+					<version>${predicates.version}</version>
+					<scope>test</scope>
+				</dependency>
+			</dependencies>
+			<build>
+				<plugins>
+					<plugin>
+						<groupId>org.codehaus.mojo</groupId>
+						<artifactId>exec-maven-plugin</artifactId>
+						<version>3.5.0</version>
+						<executions>
+							<execution>
+								<id>generate-voronoi-predicates</id>
+								<phase>generate-sources</phase>
+								<goals><goal>exec</goal></goals>
+								<configuration>
+									<executable>${java.home}/bin/java</executable>
+									<classpathScope>test</classpathScope>
+									<arguments>
+										<argument>-cp</argument>
+										<classpath/>
+										<argument>src/codegen/GenerateVoronoiPredicates.java</argument>
+									</arguments>
+								</configuration>
+							</execution>
+						</executions>
+					</plugin>
+				</plugins>
+			</build>
+		</profile>
+	</profiles>
 </project>

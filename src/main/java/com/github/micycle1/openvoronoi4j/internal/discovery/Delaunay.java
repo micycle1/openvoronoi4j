@@ -2,6 +2,9 @@ package com.github.micycle1.openvoronoi4j.internal.discovery;
 
 import java.util.*;
 
+import com.github.micycle1.openvoronoi4j.internal.numeric.ExpansionRange;
+import com.github.micycle1.robustpredicates.RobustPredicates;
+
 import com.github.micycle1.openvoronoi4j.geometry.Vec;
 import com.github.micycle1.openvoronoi4j.internal.numeric.Exact;
 
@@ -329,11 +332,8 @@ public final class Delaunay {
 
 	/** Sign of the orientation of a, b, c: positive when counterclockwise. */
 	public static int orient(double ax, double ay, double bx, double by, double cx, double cy) {
-		double left = (ax - cx) * (by - cy), right = (ay - cy) * (bx - cx), det = left - right;
-		// Shewchuk's ccwerrboundA.
-		double bound = 3.3306690738754716e-16 * (Math.abs(left) + Math.abs(right));
-		if (bound >= Double.MIN_NORMAL && Math.abs(det) > bound) {
-			return det > 0 ? 1 : -1;
+		if (ExpansionRange.contains(ax, ay) && ExpansionRange.contains(bx, by) && ExpansionRange.contains(cx, cy)) {
+			return RobustPredicates.orient2d(ax, ay, bx, by, cx, cy);
 		}
 		return Exact.signum(new Exact.Poly() {
 			@Override
@@ -343,24 +343,11 @@ public final class Delaunay {
 		});
 	}
 
-	// Four factors, each with at most 53 significant bits. This range
-	// keeps even the low bits of products and the error bound normal.
-	private static boolean safeFactor(double d) {
-		return d == 0 || Math.abs(d) >= 0x1p-190 && Math.abs(d) <= 0x1p190;
-	}
-
 	/** Positive when d lies inside the circle through counterclockwise a, b, c. */
 	static int incircle(double ax, double ay, double bx, double by, double cx, double cy, double dx, double dy) {
-		double adx = ax - dx, ady = ay - dy, bdx = bx - dx, bdy = by - dy, cdx = cx - dx, cdy = cy - dy;
-		double bc = bdx * cdy, cb = cdx * bdy, alift = adx * adx + ady * ady;
-		double ca = cdx * ady, ac = adx * cdy, blift = bdx * bdx + bdy * bdy;
-		double ab = adx * bdy, ba = bdx * ady, clift = cdx * cdx + cdy * cdy;
-		double det = alift * (bc - cb) + blift * (ca - ac) + clift * (ab - ba);
-		double permanent = (Math.abs(bc) + Math.abs(cb)) * alift + (Math.abs(ca) + Math.abs(ac)) * blift + (Math.abs(ab) + Math.abs(ba)) * clift;
-		// Shewchuk's iccerrboundA.
-		double bound = 1.1102230246251577e-15 * permanent;
-		if (Math.abs(det) > bound && safeFactor(adx) && safeFactor(ady) && safeFactor(bdx) && safeFactor(bdy) && safeFactor(cdx) && safeFactor(cdy)) {
-			return det > 0 ? 1 : -1;
+		if (ExpansionRange.contains(ax, ay) && ExpansionRange.contains(bx, by) && ExpansionRange.contains(cx, cy)
+				&& ExpansionRange.contains(dx, dy)) {
+			return RobustPredicates.incircle(ax, ay, bx, by, cx, cy, dx, dy);
 		}
 		return Exact.signum(new Exact.Poly() {
 			@Override

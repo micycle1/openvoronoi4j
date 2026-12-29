@@ -12,7 +12,9 @@ import com.github.micycle1.openvoronoi4j.VoronoiConstructionException;
 import com.github.micycle1.openvoronoi4j.geometry.Curve;
 import com.github.micycle1.openvoronoi4j.geometry.Vec;
 import com.github.micycle1.openvoronoi4j.internal.discovery.*;
-import com.github.micycle1.openvoronoi4j.internal.numeric.Exact;
+import com.github.micycle1.openvoronoi4j.internal.numeric.Distances;
+import com.github.micycle1.openvoronoi4j.internal.numeric.ExpansionRange;
+import com.github.micycle1.openvoronoi4j.internal.numeric.VoronoiPredicates;
 import com.github.micycle1.openvoronoi4j.internal.construction.Domain.Polynomial;
 import com.github.micycle1.openvoronoi4j.internal.construction.Domain.Span;
 import com.github.micycle1.openvoronoi4j.internal.construction.Locus.XY;
@@ -460,11 +462,32 @@ public final class Frontier {
 		return XY.of(forward ? c.tangent(c.min()) : mul(c.tangent(c.max()), -1));
 	}
 
-	private static Scalar curvature(Piece p, XY d) {
-		if (p.curve instanceof Curve.Line) return Scalar.ZERO;
+	// Signed curvature up to a common factor of two. Cross-multiply the
+	// positive denominators only when the generator sees exact inputs.
+	private record Curvature(Scalar cross, Scalar norm2) implements Comparable<Curvature> {
+		private static final Curvature LINE = new Curvature(Scalar.ZERO, Scalar.ONE);
+
+		private boolean representable() {
+			return cross.error() == 0 && norm2.error() == 0 && norm2.value > 0 && ExpansionRange.contains(cross.value, norm2.value);
+		}
+
+		private Scalar value() {
+			return cross.div(norm2.mul(norm2.sqrt()));
+		}
+
+		@Override
+		public int compareTo(Curvature other) {
+			if (representable() && other.representable()) {
+				return VoronoiPredicates.compareCurvature(cross.value, norm2.value, other.cross.value, other.norm2.value);
+			}
+			return value().compareTo(other.value());
+		}
+	}
+
+	private static Curvature curvature(Piece p, XY d) {
+		if (p.curve instanceof Curve.Line) return Curvature.LINE;
 		XY q = p.section == null ? XY.of(p.curve.quadratic()) : p.section.locus().quadratic();
-		Scalar norm2 = d.norm2();
-		return d.normal().dot(q).div(norm2.mul(norm2.sqrt()));
+		return new Curvature(d.normal().dot(q), d.norm2());
 	}
 
 	private void dualEdge(Vec a, Vec b, Vec start, Vec end) {
@@ -528,32 +551,7 @@ public final class Frontier {
 
 	/** Whether a1 - a0 and b1 - b0 are exactly parallel. */
 	static boolean parallel(Vec a0, Vec a1, Vec b0, Vec b1) {
-		// Equal coordinates decide axis-aligned cases exactly, including zero vectors.
-		if (b0.y() == b1.y()) {
-			return b0.x() == b1.x() || a0.y() == a1.y();
-		}
-		if (b0.x() == b1.x()) {
-			return a0.x() == a1.x();
-		}
-		if (a0.x() == a1.x() || a0.y() == a1.y()) {
-			return a0.x() == a1.x() && a0.y() == a1.y();
-		}
-		double x = (a1.x() - a0.x()) * (b1.y() - b0.y());
-		double y = (a1.y() - a0.y()) * (b1.x() - b0.x());
-		// Each product has two rounded differences and one multiplication.
-		// For normal products the error is below 4 ulps each (subnormal
-		// differences are exact). Allow for the final subtraction as well.
-		if (Double.isFinite(x) && Double.isFinite(y) && Math.min(Math.abs(x), Math.abs(y)) >= Double.MIN_NORMAL
-				&& Math.abs(x - y) > 16 * Math.ulp(Math.max(Math.abs(x), Math.abs(y)))) {
-			return false;
-		}
-		return Exact.signum(new Exact.Poly() {
-			@Override
-			public <V> V eval(Exact.Arith<V> m) {
-				return m.cross(m.sub(m.of(a1.x()), m.of(a0.x())), m.sub(m.of(a1.y()), m.of(a0.y())), m.sub(m.of(b1.x()), m.of(b0.x())),
-						m.sub(m.of(b1.y()), m.of(b0.y())));
-			}
-		}) == 0;
+		return Distances.parallel(a0, a1, b0, b1);
 	}
 
 	// An interior edge ending at the perimeter requires its left-hand

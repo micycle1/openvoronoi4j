@@ -9,6 +9,29 @@ Edges are kept as exact curve types rather than flattened to line segments: a po
 
 Diagrams are immutable. You can walk their cells and edges, query nearest sites and clearances, and export to JTS geometries.
 
+## Experimental predicate generation
+
+This branch uses the local `0.1.0-SNAPSHOT` of
+[robust-predicates](https://github.com/micycle1/robust-predicates) on
+`experiment/voronoi-predicates`. With the two checkouts side by side and
+JDK 21, run these commands from openvoronoi4j.
+
+```sh
+mvn -f ../robust-predicates/pom.xml install
+mvn -Pcodegen generate-sources
+mvn test
+```
+
+Edit [GenerateVoronoiPredicates.java](src/codegen/GenerateVoronoiPredicates.java)
+to change the six custom predicates. The generated Java is checked in.
+Ordinary builds need only the installed runtime module. Generation also uses
+the framework module. Orientation and incircle come from the runtime directly.
+
+The expansion path accepts zero and magnitudes from 2^-96 through 2^96.
+Other inputs use the existing staged arithmetic. Curvature comparisons use
+the generated radical predicate only for exact cross products and squared
+speeds. Rounded intermediates retain their construction expressions in `Scalar`.
+
 ## Lineage
 
 OpenVoronoi4J is a fresh implementation _inspired_ by the C++ **OpenVoronoi** project and its Java port, **jOpenVoronoi**.
