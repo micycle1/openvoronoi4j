@@ -2,11 +2,9 @@ package com.github.micycle1.openvoronoi4j.internal.discovery;
 
 import java.util.*;
 
-import com.github.micycle1.openvoronoi4j.internal.numeric.ExpansionRange;
 import com.github.micycle1.robustpredicates.RobustPredicates;
 
 import com.github.micycle1.openvoronoi4j.geometry.Vec;
-import com.github.micycle1.openvoronoi4j.internal.numeric.Exact;
 
 /**
  * Delaunay triangulation of distinct points with exact predicates.
@@ -332,34 +330,11 @@ public final class Delaunay {
 
 	/** Sign of the orientation of a, b, c: positive when counterclockwise. */
 	public static int orient(double ax, double ay, double bx, double by, double cx, double cy) {
-		if (ExpansionRange.contains(ax, ay) && ExpansionRange.contains(bx, by) && ExpansionRange.contains(cx, cy)) {
-			return RobustPredicates.orient2d(ax, ay, bx, by, cx, cy);
-		}
-		return Exact.signum(new Exact.Poly() {
-			@Override
-			public <V> V eval(Exact.Arith<V> m) {
-				return m.cross(m.sub(m.of(ax), m.of(cx)), m.sub(m.of(ay), m.of(cy)), m.sub(m.of(bx), m.of(cx)), m.sub(m.of(by), m.of(cy)));
-			}
-		});
+		return RobustPredicates.orient2d(ax, ay, bx, by, cx, cy);
 	}
 
 	/** Positive when d lies inside the circle through counterclockwise a, b, c. */
 	static int incircle(double ax, double ay, double bx, double by, double cx, double cy, double dx, double dy) {
-		if (ExpansionRange.contains(ax, ay) && ExpansionRange.contains(bx, by) && ExpansionRange.contains(cx, cy)
-				&& ExpansionRange.contains(dx, dy)) {
-			return RobustPredicates.incircle(ax, ay, bx, by, cx, cy, dx, dy);
-		}
-		return Exact.signum(new Exact.Poly() {
-			@Override
-			public <V> V eval(Exact.Arith<V> m) {
-				V ax1 = m.sub(m.of(ax), m.of(dx)), ay1 = m.sub(m.of(ay), m.of(dy));
-				V bx1 = m.sub(m.of(bx), m.of(dx)), by1 = m.sub(m.of(by), m.of(dy));
-				V cx1 = m.sub(m.of(cx), m.of(dx)), cy1 = m.sub(m.of(cy), m.of(dy));
-				V a = m.mul(m.add(m.sq(ax1), m.sq(ay1)), m.cross(bx1, by1, cx1, cy1));
-				V b = m.mul(m.add(m.sq(bx1), m.sq(by1)), m.cross(cx1, cy1, ax1, ay1));
-				V c = m.mul(m.add(m.sq(cx1), m.sq(cy1)), m.cross(ax1, ay1, bx1, by1));
-				return m.add(m.add(a, b), c);
-			}
-		});
+		return RobustPredicates.incircle(ax, ay, bx, by, cx, cy, dx, dy);
 	}
 }

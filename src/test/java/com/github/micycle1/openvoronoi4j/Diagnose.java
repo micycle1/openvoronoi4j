@@ -5,7 +5,6 @@ import java.nio.file.*;
 import java.util.*;
 
 import com.github.micycle1.openvoronoi4j.internal.construction.Frontier;
-import com.github.micycle1.openvoronoi4j.internal.numeric.Exact;
 import com.github.micycle1.openvoronoi4j.validation.ValidationLevel;
 
 /**
@@ -45,11 +44,10 @@ public final class Diagnose {
 		System.out.println(stages());
 	}
 
-	/** Polynomial sign decisions and construction comparisons requiring more precision. */
+	/** Construction comparisons requiring more precision. */
 	static String stages() {
-		var signs = java.util.Arrays.stream(Exact.decisions()).mapToObj(Long::toString).toList();
 		var escalations = java.util.Arrays.stream(Frontier.escalations()).mapToObj(Long::toString).toList();
-		return "signs double/DD/quad/big = " + String.join("/", signs) + ", construction signs interval/exact = " + String.join("/", escalations);
+		return "construction signs interval/exact = " + String.join("/", escalations);
 	}
 
 	static StressTest.Input load(String file) throws Exception {

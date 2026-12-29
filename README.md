@@ -9,29 +9,6 @@ Edges are kept as exact curve types rather than flattened to line segments: a po
 
 Diagrams are immutable. You can walk their cells and edges, query nearest sites and clearances, and export to JTS geometries.
 
-## Experimental predicate generation
-
-This branch uses the local `0.1.0-SNAPSHOT` of
-[robust-predicates](https://github.com/micycle1/robust-predicates) on
-`experiment/voronoi-predicates`. With the two checkouts side by side and
-JDK 21, run these commands from openvoronoi4j.
-
-```sh
-mvn -f ../robust-predicates/pom.xml install
-mvn -Pcodegen generate-sources
-mvn test
-```
-
-Edit [GenerateVoronoiPredicates.java](src/codegen/GenerateVoronoiPredicates.java)
-to change the six custom predicates. The generated Java is checked in.
-Ordinary builds need only the installed runtime module. Generation also uses
-the framework module. Orientation and incircle come from the runtime directly.
-
-The expansion path accepts zero and magnitudes from 2^-96 through 2^96.
-Other inputs use the existing staged arithmetic. Curvature comparisons use
-the generated radical predicate only for exact cross products and squared
-speeds. Rounded intermediates retain their construction expressions in `Scalar`.
-
 ## Lineage
 
 OpenVoronoi4J is a fresh implementation _inspired_ by the C++ **OpenVoronoi** project and its Java port, **jOpenVoronoi**.
@@ -52,7 +29,7 @@ OpenVoronoi4J first constructs the Delaunay dual of the points and segment endpo
 
 ### Numerical behaviour
 
-The solver uses the supplied double coordinates. An almost-parallel pair can have a distant finite vertex, even if the original shape was a grid before rotation. Branches are restricted by polynomial inequalities. When the order of two roots is uncertain, the solver re-evaluates their defining expressions with binary interval arithmetic and, if necessary, exact signs of expressions containing square roots. Both discovery strategies use the same geometric tests.
+The solver uses the supplied double coordinates. Orientation, incircle, projection and distance comparisons are decided exactly by [robust-predicates](https://github.com/micycle1/robust-predicates), for coordinates of ordinary magnitude: products of up to six coordinate differences must not overflow or underflow. An almost-parallel pair can have a distant finite vertex, even if the original shape was a grid before rotation. Branches are restricted by polynomial inequalities. When the order of two roots is uncertain, the solver re-evaluates their defining expressions with binary interval arithmetic and, if necessary, exact signs of expressions containing square roots. Both discovery strategies use the same geometric tests.
 
 Coordinates and curve parameters in the published diagram are still doubles. Distinct vertices can round to the same position. Traverse the half-edges to determine incidence. A very short parabolic arc may use a local parameter origin, in which case the vertex parameter is `-parabola.shift()`. The five-argument constructor still uses a shift of zero. Use `curve.at(t)` and `curve.tangent(t)` to evaluate either representation.
 

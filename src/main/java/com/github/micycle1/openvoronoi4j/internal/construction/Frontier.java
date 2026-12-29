@@ -13,8 +13,6 @@ import com.github.micycle1.openvoronoi4j.geometry.Curve;
 import com.github.micycle1.openvoronoi4j.geometry.Vec;
 import com.github.micycle1.openvoronoi4j.internal.discovery.*;
 import com.github.micycle1.openvoronoi4j.internal.numeric.Distances;
-import com.github.micycle1.openvoronoi4j.internal.numeric.ExpansionRange;
-import com.github.micycle1.openvoronoi4j.internal.numeric.VoronoiPredicates;
 import com.github.micycle1.openvoronoi4j.internal.construction.Domain.Polynomial;
 import com.github.micycle1.openvoronoi4j.internal.construction.Domain.Span;
 import com.github.micycle1.openvoronoi4j.internal.construction.Locus.XY;
@@ -26,6 +24,7 @@ import com.github.micycle1.openvoronoi4j.topology.Cell;
 import com.github.micycle1.openvoronoi4j.topology.Edge;
 import com.github.micycle1.openvoronoi4j.topology.HalfEdge;
 import com.github.micycle1.openvoronoi4j.topology.Vertex;
+import com.github.micycle1.robustpredicates.RobustPredicates;
 
 /**
  * Analytic frontier in translated, scaled coordinates. Intersections with
@@ -463,12 +462,12 @@ public final class Frontier {
 	}
 
 	// Signed curvature up to a common factor of two. Cross-multiply the
-	// positive denominators only when the generator sees exact inputs.
+	// positive denominators only when both inputs are exact.
 	private record Curvature(Scalar cross, Scalar norm2) implements Comparable<Curvature> {
 		private static final Curvature LINE = new Curvature(Scalar.ZERO, Scalar.ONE);
 
 		private boolean representable() {
-			return cross.error() == 0 && norm2.error() == 0 && norm2.value > 0 && ExpansionRange.contains(cross.value, norm2.value);
+			return cross.error() == 0 && norm2.error() == 0 && norm2.value > 0;
 		}
 
 		private Scalar value() {
@@ -478,7 +477,7 @@ public final class Frontier {
 		@Override
 		public int compareTo(Curvature other) {
 			if (representable() && other.representable()) {
-				return VoronoiPredicates.compareCurvature(cross.value, norm2.value, other.cross.value, other.norm2.value);
+				return RobustPredicates.compareCurvature(cross.value, norm2.value, other.cross.value, other.norm2.value);
 			}
 			return value().compareTo(other.value());
 		}

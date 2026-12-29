@@ -11,6 +11,7 @@ import com.github.micycle1.openvoronoi4j.site.Feature;
 import com.github.micycle1.openvoronoi4j.site.PointSite;
 import com.github.micycle1.openvoronoi4j.site.SegmentSite;
 import com.github.micycle1.openvoronoi4j.site.Site;
+import com.github.micycle1.robustpredicates.RobustPredicates;
 
 /**
  * Filtered comparisons shared by site queries and incremental conflict
@@ -29,72 +30,11 @@ public final class Distances {
 		static Squared of(Site s, Vec p) {
 			if (s instanceof SegmentSite line) {
 				Vec a = line.a(), b = line.b();
-				// On an axis the coordinate order gives the exact projection region.
-				if (a.y() == b.y()) {
-					return axis(p, a, b, p.x(), a.x(), b.x());
-				}
-				if (a.x() == b.x()) {
-					return axis(p, a, b, p.y(), a.y(), b.y());
-				}
-				if (ExpansionRange.contains(p) && ExpansionRange.contains(a) && ExpansionRange.contains(b)) {
-					if (projectionSign(a, b, p) <= 0) return new Squared(p, a, null);
-					if (projectionSign(b, a, p) <= 0) return new Squared(p, b, null);
-					return new Squared(p, a, b);
-				}
-				Exact.Poly dot = dot(p, a, b);
-				if (Exact.compare(dot, length(a, b)) >= 0) {
-					return new Squared(p, b, null);
-				}
-				if (Exact.signum(dot) > 0) {
-					return new Squared(p, a, b);
-				}
-				return new Squared(p, a, null);
+				if (projectionSign(a, b, p) <= 0) return new Squared(p, a, null);
+				if (projectionSign(b, a, p) <= 0) return new Squared(p, b, null);
+				return new Squared(p, a, b);
 			}
 			return new Squared(p, ((PointSite) s).point(), null);
-		}
-
-		private static Squared axis(Vec p, Vec a, Vec b, double x, double start, double end) {
-			if (start < end ? x <= start : x >= start) {
-				return new Squared(p, a, null);
-			}
-			if (start < end ? x >= end : x <= end) {
-				return new Squared(p, b, null);
-			}
-			return new Squared(p, a, b);
-		}
-
-		static Exact.Poly dot(Vec p, Vec a, Vec b) {
-			return new Exact.Poly() {
-				@Override
-				public <V> V eval(Exact.Arith<V> m) {
-					return m.add(m.mul(diff(m, p.x(), a.x()), diff(m, b.x(), a.x())), m.mul(diff(m, p.y(), a.y()), diff(m, b.y(), a.y())));
-				}
-			};
-		}
-
-		static Exact.Poly length(Vec a, Vec b) {
-			return new Exact.Poly() {
-				@Override
-				public <V> V eval(Exact.Arith<V> m) {
-					return m.add(m.sq(diff(m, b.x(), a.x())), m.sq(diff(m, b.y(), a.y())));
-				}
-			};
-		}
-
-		static <V> V diff(Exact.Arith<V> m, double x, double y) {
-			return m.sub(m.of(x), m.of(y));
-		}
-
-		<V> V num(Exact.Arith<V> m) {
-			V x = diff(m, p.x(), a.x()), y = diff(m, p.y(), a.y());
-			if (b == null) {
-				return m.add(m.sq(x), m.sq(y));
-			}
-			return m.sq(m.cross(x, y, diff(m, b.x(), a.x()), diff(m, b.y(), a.y())));
-		}
-
-		<V> V den(Exact.Arith<V> m) {
-			return b == null ? m.of(1) : length(a, b).eval(m);
 		}
 	}
 
@@ -104,30 +44,11 @@ public final class Distances {
 	}
 
 	public static boolean parallel(Vec a0, Vec a1, Vec b0, Vec b1) {
-		// Equal coordinates decide axis-aligned cases exactly, including zero vectors.
-		if (b0.y() == b1.y()) {
-			return b0.x() == b1.x() || a0.y() == a1.y();
-		}
-		if (b0.x() == b1.x()) {
-			return a0.x() == a1.x();
-		}
-		if (a0.x() == a1.x() || a0.y() == a1.y()) {
-			return a0.x() == a1.x() && a0.y() == a1.y();
-		}
-		if (ExpansionRange.contains(a0) && ExpansionRange.contains(a1) && ExpansionRange.contains(b0) && ExpansionRange.contains(b1)) {
-			return VoronoiPredicates.parallel2d(a0.x(), a0.y(), a1.x(), a1.y(), b0.x(), b0.y(), b1.x(), b1.y()) == 0;
-		}
-		return Exact.signum(new Exact.Poly() {
-			@Override
-			public <V> V eval(Exact.Arith<V> m) {
-				return m.cross(Squared.diff(m, a1.x(), a0.x()), Squared.diff(m, a1.y(), a0.y()),
-						Squared.diff(m, b1.x(), b0.x()), Squared.diff(m, b1.y(), b0.y()));
-			}
-		}) == 0;
+		return RobustPredicates.parallel2d(a0.x(), a0.y(), a1.x(), a1.y(), b0.x(), b0.y(), b1.x(), b1.y()) == 0;
 	}
 
 	private static int projectionSign(Vec a, Vec b, Vec p) {
-		return VoronoiPredicates.projection2d(a.x(), a.y(), b.x(), b.y(), p.x(), p.y());
+		return RobustPredicates.projection2d(a.x(), a.y(), b.x(), b.y(), p.x(), p.y());
 	}
 
 	/** Null means the perpendicular foot lies strictly inside the segment. */
@@ -145,8 +66,11 @@ public final class Distances {
 		}
 		// Use the input coordinates, since a rounded foot may coincide with an
 		// endpoint.
-		var dot = Squared.dot(p, line.a(), line.b()).eval(Exact.BIG);
-		var norm2 = Squared.length(line.a(), line.b()).eval(Exact.BIG);
+		Vec a = line.a(), b = line.b();
+		var u = diff(b.x(), a.x());
+		var v = diff(b.y(), a.y());
+		var dot = diff(p.x(), a.x()).multiply(u).add(diff(p.y(), a.y()).multiply(v));
+		var norm2 = u.multiply(u).add(v.multiply(v));
 		double t = dot.divide(norm2, MathContext.DECIMAL128).doubleValue();
 		return new Projection(nearest.contact(), nearest.distance(), t, ContactType.INTERIOR);
 	}
@@ -183,21 +107,22 @@ public final class Distances {
 		var mc = MathContext.DECIMAL128;
 		var x = new BigDecimal(p.x());
 		var y = new BigDecimal(p.y());
-		var u = Squared.diff(Exact.BIG, b.x(), a.x());
-		var v = Squared.diff(Exact.BIG, b.y(), a.y());
-		var cross = Exact.BIG.cross(u, v, x.subtract(new BigDecimal(a.x())), y.subtract(new BigDecimal(a.y())));
+		var u = diff(b.x(), a.x());
+		var v = diff(b.y(), a.y());
+		var cross = u.multiply(diff(p.y(), a.y())).subtract(v.multiply(diff(p.x(), a.x())));
 		var norm2 = u.multiply(u).add(v.multiply(v));
 		var foot = new Vec(x.multiply(norm2).add(v.multiply(cross)).divide(norm2, mc).doubleValue(),
 				y.multiply(norm2).subtract(u.multiply(cross)).divide(norm2, mc).doubleValue());
 		return new NearestSite(line, foot, cross.abs().divide(norm2.sqrt(mc), mc).doubleValue());
 	}
 
+	private static BigDecimal diff(double x, double y) {
+		return new BigDecimal(x).subtract(new BigDecimal(y));
+	}
+
 	public static boolean onEndpointNormal(SegmentSite line, Vec p, Vec origin) {
 		Vec a = line.a(), b = line.b();
-		if (ExpansionRange.contains(p) && ExpansionRange.contains(a) && ExpansionRange.contains(b)) {
-			return (origin.distance(a) < origin.distance(b) ? projectionSign(a, b, p) : projectionSign(b, a, p)) == 0;
-		}
-		return Exact.signum(origin.distance(a) < origin.distance(b) ? Squared.dot(p, a, b) : Squared.dot(p, b, a)) == 0;
+		return (origin.distance(a) < origin.distance(b) ? projectionSign(a, b, p) : projectionSign(b, a, p)) == 0;
 	}
 
 	public static boolean equidistant(Vec p, Feature left, Feature right) {
@@ -233,29 +158,16 @@ public final class Distances {
 	}
 
 	private static int compareExact(Squared x, Squared y) {
-		if (x.b == null && y.b == null && x.a.equals(y.a)) {
-			return 0;
-		}
 		Vec p = x.p;
-		if (ExpansionRange.contains(p) && ExpansionRange.contains(x.a) && ExpansionRange.contains(y.a)
-				&& (x.b == null || ExpansionRange.contains(x.b)) && (y.b == null || ExpansionRange.contains(y.b))) {
-			if (x.b == null && y.b == null) {
-				return VoronoiPredicates.comparePointPoint(p.x(), p.y(), x.a.x(), x.a.y(), y.a.x(), y.a.y());
-			}
-			if (x.b == null) return comparePointLine(p, x.a, y);
-			if (y.b == null) return -comparePointLine(p, y.a, x);
-			return VoronoiPredicates.compareLineLine(p.x(), p.y(), x.a.x(), x.a.y(), x.b.x(), x.b.y(),
-					y.a.x(), y.a.y(), y.b.x(), y.b.y());
+		if (x.b == null && y.b == null) {
+			return RobustPredicates.comparePointPoint(p.x(), p.y(), x.a.x(), x.a.y(), y.a.x(), y.a.y());
 		}
-		return Exact.signum(new Exact.Poly() {
-			@Override
-			public <V> V eval(Exact.Arith<V> m) {
-				return m.sub(m.mul(x.num(m), y.den(m)), m.mul(y.num(m), x.den(m)));
-			}
-		});
+		if (x.b == null) return comparePointLine(p, x.a, y);
+		if (y.b == null) return -comparePointLine(p, y.a, x);
+		return RobustPredicates.compareLineLine(p.x(), p.y(), x.a.x(), x.a.y(), x.b.x(), x.b.y(), y.a.x(), y.a.y(), y.b.x(), y.b.y());
 	}
 
 	private static int comparePointLine(Vec p, Vec point, Squared line) {
-		return VoronoiPredicates.comparePointLine(p.x(), p.y(), point.x(), point.y(), line.a.x(), line.a.y(), line.b.x(), line.b.y());
+		return RobustPredicates.comparePointLine(p.x(), p.y(), point.x(), point.y(), line.a.x(), line.a.y(), line.b.x(), line.b.y());
 	}
 }
